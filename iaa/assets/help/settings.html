@@ -24,8 +24,6 @@
 <h2 help-id="game.check_emulator">检查并启动模拟器</h2>
 <summary></summary>
 
-<h2 help-id="game.scrcpy_virtual_display"></h2>
-<summary></summary>
-
-<h2 help-id="game.resolution_method">分辨率设置</h2>
-<summary>设备分辨率设置。见详细说明。</summary>
+<h2 help-id="game.scrcpy_virtual_display">虚拟屏（外部 scrcpy）</h2>
+<summary>启用后，任务开始时会启动随包分发的 scrcpy.exe 创建一块 1280x720 虚拟屏；应用只附加到这块已存在的屏幕进行截图与点击。仅 Windows 可用。</summary>
+<p>等效命令：<code>scrcpy.exe -s &lt;serial&gt; --new-display=1280x720 --no-vd-system-decorations --start-app=&lt;游戏包名&gt;</code></p>

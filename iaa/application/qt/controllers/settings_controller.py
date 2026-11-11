@@ -202,8 +202,6 @@ class SettingsController(QObject):
         elif impl == 'qemu_grpc' and lc_type != 'avd':
             impl = 'auto'
         device['control_impl'] = impl
-        if impl == 'qemu_grpc':
-            device['resolution_method'] = 'keep'
 
         # game 联动约束
         game = data.get('game', {})
@@ -341,14 +339,6 @@ class SettingsController(QObject):
         )
 
     @Slot(result=str)
-    def resolutionOptionsJson(self) -> str:
-        from ..models import RESOLUTION_METHOD_DISPLAY_MAP
-        return json.dumps(
-            [{'value': k, 'label': self._resolve_label(v)} for k, v in RESOLUTION_METHOD_DISPLAY_MAP.items()],
-            ensure_ascii=False,
-        )
-
-    @Slot(result=str)
     def challengeCharactersJson(self) -> str:
         from ..models import challenge_character_groups_for_ui
         return json.dumps(challenge_character_groups_for_ui(), ensure_ascii=False, default=self._resolve_label_json_default)
@@ -412,33 +402,6 @@ class SettingsController(QObject):
                 for inst in instances
             ]
         return []
-
-    # ── 分辨率 ───────────────────────────────────────────────────────────────
-
-    @Slot()
-    def resetResolution(self) -> None:
-        device = self._iaa.scheduler.device
-        if device is None:
-            def on_success() -> None:
-                self._do_reset_resolution()
-
-            def on_error(exc: Exception) -> None:
-                self.operationFailed.emit(self._tr('settings.status.device_connect_failed', error=exc))
-
-            self._iaa.scheduler.connect_device(on_success=on_success, on_error=on_error)
-            return
-        self._do_reset_resolution()
-
-    def _do_reset_resolution(self) -> None:
-        device = self._iaa.scheduler.device
-        if device is None:
-            self.operationFailed.emit(self._tr('settings.status.device_not_connected'))
-            return
-        try:
-            device.commands.adb_shell('wm size reset')
-            self.operationSucceeded.emit(self._tr('settings.status.resolution_restored'))
-        except Exception as exc:  # noqa: BLE001
-            self.operationFailed.emit(self._tr('settings.status.resolution_restore_failed', error=exc))
 
     # ── 配置文件管理 ─────────────────────────────────────────────────────────
 

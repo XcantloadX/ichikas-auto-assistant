@@ -20,7 +20,6 @@ from .mappings import (
     CONTROL_IMPL_DISPLAY_MAP,
     LIFECYCLE_TYPE_DISPLAY_MAP,
     LINK_DISPLAY_MAP,
-    RESOLUTION_METHOD_DISPLAY_MAP,
     SERVER_DISPLAY_MAP,
     challenge_awards_for_ui,
     challenge_character_groups_for_ui,
@@ -28,18 +27,15 @@ from .mappings import (
     shop_items_for_ui,
 )
 from .progress import ProgressState, progress_event_to_state
-from .scrcpy import DisplayMapping, map_canvas_to_image
 
 __all__ = [
     'AutoLivePayloadError',
     'CHALLENGE_CHARACTER_GROUPS',
     'CONNECTION_TYPE_DISPLAY_MAP',
     'CONTROL_IMPL_DISPLAY_MAP',
-    'DisplayMapping',
     'LIFECYCLE_TYPE_DISPLAY_MAP',
     'LINK_DISPLAY_MAP',
     'ProgressState',
-    'RESOLUTION_METHOD_DISPLAY_MAP',
     'SERVER_DISPLAY_MAP',
     'AP_KEEP_UNCHANGED',
     'LAST_PRESET_NAME',
@@ -54,7 +50,6 @@ __all__ = [
     'challenge_awards_for_ui',
     'challenge_character_groups_for_ui',
     'challenge_characters_for_ui',
-    'map_canvas_to_image',
     'preset_to_payload',
     'progress_event_to_state',
     'shop_items_for_ui',

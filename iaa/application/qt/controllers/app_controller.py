@@ -14,7 +14,6 @@ from iaa.telemetry import setup as setup_telemetry
 
 from .log_bridge import LogBridge
 from .progress_bridge import ProgressBridge
-from .scrcpy_image_provider import ScrcpyImageProvider
 from .tab_manager import TabManager
 from .preferences_controller import PreferencesController
 from .help_controller import HelpController
@@ -37,20 +36,16 @@ class AppController(QObject):
     def __init__(self, log_bridge: LogBridge) -> None:
         super().__init__(None)
         self.logBridge = log_bridge
-        self.scrcpyImageProvider = ScrcpyImageProvider()
 
         # i18n：集中管理 GUI 语言，语言变化时通知需要刷新的组件。
-        # 须先于 TabManager 创建：恢复 tab 时 VirtualDeviceSession 需要 get_language。
         self.i18nController = I18nController(config_manager.read_shared().interface.language, self)
 
         self.tabManager = TabManager(
             self,
-            image_provider=self.scrcpyImageProvider,
             get_language=lambda: self.i18nController.language,
         )
         self.progressBridge = ProgressBridge(lambda: self.i18nController.language, self)
         self.i18nController.languageChanged.connect(self.progressBridge.on_language_changed)
-        self.i18nController.languageChanged.connect(self.tabManager.on_language_changed)
 
         self.preferencesController = PreferencesController(self)
         self.helpService = HelpService()
@@ -236,6 +231,5 @@ class AppController(QObject):
 
     @Slot()
     def shutdown(self) -> None:
-        self.tabManager.shutdown_device_sessions()
         self.globalHotkeyController.shutdown()
         self.logBridge.close()

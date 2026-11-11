@@ -24,8 +24,6 @@
 <h2 help-id="game.check_emulator">Check and start emulator</h2>
 <summary></summary>
 
-<h2 help-id="game.scrcpy_virtual_display"></h2>
-<summary></summary>
-
-<h2 help-id="game.resolution_method">Resolution</h2>
-<summary>Device resolution settings. See details below.</summary>
+<h2 help-id="game.scrcpy_virtual_display">Virtual display (external scrcpy)</h2>
+<summary>When enabled, the app launches the bundled scrcpy.exe when a task starts to create a 1280x720 virtual display, then attaches to it for screenshots and input. Windows only.</summary>
+<p>Equivalent command: <code>scrcpy.exe -s &lt;serial&gt; --new-display=1280x720 --no-vd-system-decorations --start-app=&lt;package&gt;</code></p>

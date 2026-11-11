@@ -77,10 +77,6 @@ _TRANSLATIONS: dict[str, TStr] = {
         zh_CN='总览',
         en_US='Overview',
     ),
-    'nav.device': TStr(
-        zh_CN='画面',
-        en_US='Device',
-    ),
     'common.save': TStr(
         zh_CN='保存',
         en_US='Save',
@@ -136,22 +132,6 @@ _TRANSLATIONS: dict[str, TStr] = {
     'page.settings.script_running': TStr(
         zh_CN='脚本运行时无法修改配置',
         en_US='Config cannot be edited while the script is running',
-    ),
-    'page.device.scrcpy_only_hint': TStr(
-        zh_CN='仅当使用 scrcpy 控制方式时可用',
-        en_US='Available only when the scrcpy control method is selected',
-    ),
-    'page.device.stop_game_title': TStr(
-        zh_CN='停止游戏',
-        en_US='Stop Game',
-    ),
-    'page.device.stop_game_script_running': TStr(
-        zh_CN='当前正在运行脚本，终止游戏运行可能导致异常。是否继续？',
-        en_US='A script is currently running. Stopping the game may cause issues. Continue?',
-    ),
-    'page.device.stop_game_confirm': TStr(
-        zh_CN='将结束游戏并关闭虚拟屏，是否继续？',
-        en_US='The game will be stopped and the virtual display closed. Continue?',
     ),
     'log.wrap': TStr(
         zh_CN='自动换行',
@@ -232,30 +212,6 @@ _TRANSLATIONS: dict[str, TStr] = {
     'overview.empty.create_suffix': TStr(
         zh_CN='号创建新配置',
         en_US='button in the top tab bar to create a new config',
-    ),
-    'scrcpy.title': TStr(
-        zh_CN='Scrcpy 画面',
-        en_US='Scrcpy View',
-    ),
-    'scrcpy.waiting_frame': TStr(
-        zh_CN='等待画面...',
-        en_US='Waiting for frame...',
-    ),
-    'scrcpy.waiting_frame_error': TStr(
-        zh_CN='等待画面... {error}',
-        en_US='Waiting for frame... {error}',
-    ),
-    'scrcpy.device_not_started': TStr(
-        zh_CN='设备未启动',
-        en_US='Device not started',
-    ),
-    'scrcpy.device_started': TStr(
-        zh_CN='设备已启动',
-        en_US='Device started',
-    ),
-    'scrcpy.start_failed': TStr(
-        zh_CN='启动失败: {message}',
-        en_US='Start failed: {message}',
     ),
     'modal.telemetry.title': TStr(
         zh_CN='数据收集',
@@ -1153,10 +1109,6 @@ _TRANSLATIONS: dict[str, TStr] = {
         zh_CN='完成后关闭模拟器',
         en_US='Stop emulator when finished',
     ),
-    'settings.field.device.resolution_method': TStr(
-        zh_CN='分辨率设置',
-        en_US='Resolution',
-    ),
     'settings.field.live.song_name': TStr(
         zh_CN='歌曲名称',
         en_US='Song name',
@@ -1245,17 +1197,9 @@ _TRANSLATIONS: dict[str, TStr] = {
         zh_CN='所有任务执行完毕后，自动停止由 iaa 本次启动的模拟器。若模拟器在启动前已在运行，则不会关闭。',
         en_US='After all tasks finish, automatically stop the emulator that iaa started for this run. Emulators that were already running before startup are left open.',
     ),
-    'settings.help.resolution_method': TStr(
-        zh_CN='<b>保持原始分辨率</b>：不做任何修改。<br><b>强制修改分辨率</b>：对所有设备执行 <code>wm size</code>。',
-        en_US='<b>Keep original</b>: no changes are made.<br><b>Force change</b>: runs <code>wm size</code> on all devices.',
-    ),
     'settings.notice.nemu_ipc_tip': TStr(
         zh_CN='MuMu 模拟器选择 NemuIPC 效果最佳',
         en_US='Nemu IPC works best for MuMu emulators',
-    ),
-    'settings.notice.resolution_wm_size_warning': TStr(
-        zh_CN='警告！<b>强制修改分辨率可能导致设备无法正常使用且无法恢复！</b>务必阅读<a href="https://p.kdocs.cn/s/AGBH56RBAAAFS?linkname=WKAL5qgRTi">此处</a>说明后才使用该功能。',
-        en_US='Warning! <b>Forcing a resolution change may leave the device unusable, and the change cannot be undone!</b> Be sure to read the notes <a href="https://p.kdocs.cn/s/AGBH56RBAAAFS?linkname=WKAL5qgRTi">here</a> before using this feature.',
     ),
     'settings.notice.qemu_grpc_resolution_tip': TStr(
         zh_CN='使用 QEMU gRPC 控制方式时，请在 Android Studio AVD Manager 中预先将分辨率配置为 1280x720。',
@@ -1320,18 +1264,6 @@ _TRANSLATIONS: dict[str, TStr] = {
     'settings.option.link.google': TStr(
         zh_CN='Google 账号',
         en_US='Google account',
-    ),
-    'settings.option.resolution.auto': TStr(
-        zh_CN='智能决定',
-        en_US='Auto',
-    ),
-    'settings.option.resolution.keep': TStr(
-        zh_CN='保持原始分辨率',
-        en_US='Keep original',
-    ),
-    'settings.option.resolution.wm_size': TStr(
-        zh_CN='修改分辨率（wm size）',
-        en_US='Change (wm size)',
     ),
     'settings.option.mumu_instance.default': TStr(
         zh_CN='默认',
@@ -1424,10 +1356,6 @@ _TRANSLATIONS: dict[str, TStr] = {
     'settings.action.loading': TStr(
         zh_CN='获取中...',
         en_US='Loading...',
-    ),
-    'settings.action.reset_resolution': TStr(
-        zh_CN='恢复分辨率',
-        en_US='Reset Resolution',
     ),
     'settings.action.add': TStr(
         zh_CN='← 添加',
@@ -1532,22 +1460,6 @@ _TRANSLATIONS: dict[str, TStr] = {
     'settings.status.mumu_refresh_failed_plain': TStr(
         zh_CN='刷新 MuMu 实例失败',
         en_US='Failed to refresh MuMu instances',
-    ),
-    'settings.status.device_connect_failed': TStr(
-        zh_CN='连接失败：{error}',
-        en_US='Connection failed: {error}',
-    ),
-    'settings.status.device_not_connected': TStr(
-        zh_CN='设备尚未连接',
-        en_US='Device is not connected',
-    ),
-    'settings.status.resolution_restored': TStr(
-        zh_CN='已恢复分辨率',
-        en_US='Resolution restored',
-    ),
-    'settings.status.resolution_restore_failed': TStr(
-        zh_CN='恢复失败：{error}',
-        en_US='Restore failed: {error}',
     ),
     'settings.status.profile_switched': TStr(
         zh_CN='已切换到配置: {name}',
@@ -1746,10 +1658,6 @@ _TRANSLATIONS: dict[str, TStr] = {
     'error.task.unknown_manual': TStr(
         zh_CN='未知的手动任务: {task_id}',
         en_US='Unknown manual task: {task_id}',
-    ),
-    'error.scrcpy.jar_not_found': TStr(
-        zh_CN='未找到 Scrcpy jar: {path}',
-        en_US='Scrcpy jar not found: {path}',
     ),
 }
 

@@ -46,11 +46,6 @@ CONTROL_IMPL_DISPLAY_MAP: dict[Literal['auto', 'nemu_ipc', 'scrcpy', 'qemu_grpc'
     'playcover': TStr(zh_CN='PlayCover', en_US='PlayCover'),
 }
 
-RESOLUTION_METHOD_DISPLAY_MAP: dict[Literal['keep', 'wm_size'], TStr] = {
-    'keep': tstr('settings.option.resolution.keep'),
-    'wm_size': tstr('settings.option.resolution.wm_size'),
-}
-
 DEFAULT_MUMU_INSTANCE_LABEL = '默认'
 
 CHALLENGE_CHARACTER_GROUPS: list[tuple[str, list[GameCharacter]]] = [

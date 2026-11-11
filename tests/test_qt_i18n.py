@@ -25,7 +25,7 @@ def make_iaa_service(shared: SharedConfig | None = None) -> SimpleNamespace:
     )
     return SimpleNamespace(
         config=config,
-        scheduler=SimpleNamespace(device=None, connect_device=Mock()),
+        scheduler=SimpleNamespace(device=None),
     )
 
 

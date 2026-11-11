@@ -78,12 +78,12 @@ class DeviceConfig(BaseModel):
 
     * `"auto"`：自动。由 MaaFramework 的 ADB 后端按设备能力自动挑选截图/输入方式。
     * `"nemu_ipc"`：MuMu 专用，Maa ADB 的 EmulatorExtras（`external_renderer_ipc`）。
-    * `"scrcpy"`：Scrcpy（同时用于画面页预览）。
+    * `"scrcpy"`：Scrcpy 控制方式（可启用虚拟屏）。
     * `"qemu_grpc"`：AVD 专用，直接读取模拟器帧缓冲。
     * `"playcover"`：PlayCover（macOS）专用，由 lifecycle 固定，不走 ADB。
     """
     scrcpy_virtual_display: bool = False
-    resolution_method: Literal['keep', 'wm_size'] = 'keep'
+    """启用后由随包的外部 ``scrcpy.exe`` 创建虚拟屏，应用只附加到该屏（仅 Windows）。"""
     stop_on_finish: bool = False
 
 

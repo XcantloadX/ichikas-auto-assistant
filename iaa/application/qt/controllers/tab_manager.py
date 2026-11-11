@@ -17,8 +17,6 @@ if TYPE_CHECKING:
     from .settings_controller import SettingsController
     from .progress_bridge import ProgressBridge
     from .log_bridge import LogBridge
-    from .scrcpy_image_provider import ScrcpyImageProvider
-    from .virtual_device_session import VirtualDeviceSession
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +27,6 @@ class _TabEntry:
     run_ctrl: 'RunController'
     settings_ctrl: 'SettingsController'
     progress_bridge: 'ProgressBridge'
-    device_session: 'VirtualDeviceSession | None' = None
 
     @property
     def config_name(self) -> str:
@@ -72,12 +69,10 @@ class TabManager(QObject):
         self,
         parent: QObject | None = None,
         *,
-        image_provider: 'ScrcpyImageProvider | None' = None,
         get_language: 'Callable[[], str] | None' = None,
     ) -> None:
         super().__init__(parent)
-        self._image_provider = image_provider
-        # GUI 语言来源（注入 i18nController.language 的 getter），供 device session 翻译状态文本
+        # GUI 语言来源（注入 i18nController.language 的 getter），供 ProgressBridge 等使用
         self._get_language = get_language
         self._tabs: list[_TabEntry] = []
         self._active_index: int = 0
@@ -94,11 +89,12 @@ class TabManager(QObject):
         from .settings_controller import SettingsController
         from .progress_bridge import ProgressBridge
         from iaa.application.service.device_factory import DeviceFactory
-        from .virtual_device_session import VirtualDeviceSession
+        from iaa.application.service.external_scrcpy import ExternalScrcpyManager
 
         bundle = TabSession(config_name)
-        # per-tab factory，与 config 绑定，避免跨 tab 状态污染。
-        device_factory = DeviceFactory(bundle.iaa.config)
+        # per-tab factory 与 scrcpy 进程管理器，与 config 绑定，避免跨 tab 状态污染。
+        external_scrcpy = ExternalScrcpyManager(bundle.iaa.config)
+        device_factory = DeviceFactory(bundle.iaa.config, external_scrcpy=external_scrcpy)
         bundle.iaa.scheduler._device_factory = device_factory
         pb = ProgressBridge(self._get_language or (lambda: 'auto'), self, hub=bundle.progress_hub)
         rc = RunController(bundle.iaa, pb, self, get_language=self._get_language)
@@ -107,30 +103,11 @@ class TabManager(QObject):
             self, '_on_scheduler_error', Qt.ConnectionType.QueuedConnection, Q_ARG(str, str(exc))
         )
 
-        device_session: VirtualDeviceSession | None = None
-        device_conf = bundle.iaa.config.conf.device
-        if device_conf.control_impl == 'scrcpy' and device_conf.scrcpy_virtual_display:
-            if self._image_provider is None:
-                raise RuntimeError('Scrcpy image provider is required for virtual display sessions.')
-            if self._get_language is None:
-                raise RuntimeError('Language getter is required for virtual display sessions.')
-            device_session = VirtualDeviceSession(
-                config_name,
-                bundle.iaa.config,
-                self._image_provider,
-                device_factory=device_factory,
-                get_language=self._get_language,
-                parent=self,
-            )
-            # _ensure_device_started 管的是"预览设备就绪"，与"设备创建"正交。
-            bundle.iaa.scheduler._ensure_device_started = device_session.ensure_started
-
         return _TabEntry(
             bundle=bundle,
             run_ctrl=rc,
             settings_ctrl=sc,
             progress_bridge=pb,
-            device_session=device_session,
         )
 
     def _destroy_entry(self, entry: _TabEntry) -> None:
@@ -142,13 +119,6 @@ class TabManager(QObject):
             entry.progress_bridge.close()
         except Exception:
             pass
-        if entry.device_session is not None:
-            try:
-                entry.bundle.iaa.scheduler._ensure_device_started = None
-                entry.bundle.iaa.scheduler._device_factory = None
-                entry.device_session.shutdown()
-            except Exception:
-                logger.exception('Failed to shutdown device session for %s', entry.config_name)
 
     def _save_tabs(self) -> None:
         if not self._tabs:
@@ -291,9 +261,6 @@ class TabManager(QObject):
         if entry.is_running:
             self.closeTabBlocked.emit('请先停止正在运行的任务')
             return
-        if entry.device_session is not None and entry.device_session.is_device_running():
-            self.closeTabBlocked.emit('请先停止设备')
-            return
         self.readyToCloseTab.emit(index)
 
     @Slot(int)
@@ -321,8 +288,6 @@ class TabManager(QObject):
             if entry.config_name == config_name:
                 if entry.is_running:
                     return False
-                if entry.device_session is not None and entry.device_session.is_device_running():
-                    return False
                 if len(self._tabs) <= 1:
                     return False
                 removed = self._tabs.pop(i)
@@ -341,8 +306,8 @@ class TabManager(QObject):
     def resetAndOpenTab(self, config_name: str, invalid_fields_json: str) -> None:
         """重置指定字段为默认值后重新打开 tab。由 QML 在用户确认后调用。"""
         from iaa.config import manager
+        invalid_fields = json.loads(invalid_fields_json)
         try:
-            invalid_fields = json.loads(invalid_fields_json)
             manager.fallback_invalid_fields(config_name, invalid_fields)
         except Exception:
             logger.exception('Failed to reset invalid fields for %s', config_name)
@@ -528,32 +493,7 @@ class TabManager(QObject):
     def _get_active_tab_index(self) -> int:
         return self._active_index
 
-    def _get_active_device_session(self) -> QObject | None:
-        e = self._active_entry()
-        return e.device_session if e else None
-
-    def shutdown_device_sessions(self) -> None:
-        for entry in self._tabs:
-            if entry.device_session is not None:
-                try:
-                    entry.bundle.iaa.scheduler._ensure_device_started = None
-                    entry.bundle.iaa.scheduler._device_factory = None
-                    entry.device_session.shutdown()
-                except Exception:
-                    logger.exception('Failed to shutdown device session for %s', entry.config_name)
-
-    @Slot()
-    def on_language_changed(self) -> None:
-        """语言切换时刷新所有 tab 的 device session 状态文本。
-
-        :return: 无返回值。
-        """
-        for entry in self._tabs:
-            if entry.device_session is not None:
-                entry.device_session.on_language_changed()
-
     activeRunController = Property(QObject, _get_active_run_controller, notify=activeTabChanged)
-    activeDeviceSession = Property(QObject, _get_active_device_session, notify=activeTabChanged)
     activeSettingsController = Property(QObject, _get_active_settings_controller, notify=activeTabChanged)
     activeProgressBridge = Property(QObject, _get_active_progress_bridge, notify=activeTabChanged)
     activeLogBridge = Property(QObject, _get_active_log_bridge, notify=activeTabChanged)
@@ -602,20 +542,6 @@ class TabManager(QObject):
             return self._tabs[index].log_bridge
         return None
 
-    @Slot(int, result=QObject)
-    def deviceSessionAt(self, index: int) -> 'QObject | None':
-        """返回指定 index 的 tab 的 VirtualDeviceSession。"""
-        if 0 <= index < len(self._tabs):
-            return self._tabs[index].device_session
-        return None
-
-    @Slot(int, result=str)
-    def deviceControlImplAt(self, index: int) -> str:
-        """返回指定 index 的 tab 当前控制方式（device.control_impl）。"""
-        if 0 <= index < len(self._tabs):
-            return self._tabs[index].bundle.iaa.config.conf.device.control_impl
-        return ''
-
     def _get_any_running(self) -> bool:
         return any(t.is_running for t in self._tabs)
 
@@ -635,4 +561,3 @@ class TabManager(QObject):
     anyBusy = Property(bool, _get_any_busy, notify=anyBusyChanged)
     batchMode = Property(str, _get_batch_mode, notify=batchModeChanged)
     stopAllBusy = Property(bool, _get_stop_all_busy, notify=batchModeChanged)
-

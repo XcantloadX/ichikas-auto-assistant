@@ -32,7 +32,6 @@ Item {
             // t() 内部读取 Globals.language，语言切换时本绑定会自动重求值
             model: [
                 App.Globals.t("nav.control"),
-                App.Globals.t("nav.device"),
                 App.Globals.t("nav.config"),
                 App.Globals.t("nav.logs"),
                 App.Globals.t("nav.about")
@@ -60,12 +59,6 @@ Item {
                 autoLiveDialog: autoLiveDialog
                 runCtrl: root.runCtrl
                 progBridge: root.progBridge
-            }
-
-            DevicePage {
-                tabIndex: index
-                formController: root.formController
-                runCtrl: root.runCtrl
             }
 
             SettingsPage {

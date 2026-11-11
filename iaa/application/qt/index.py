@@ -102,7 +102,6 @@ def main() -> None:
     qmlRegisterSingletonType(HelpController,       _URI, *_VER, "HelpController",       lambda _: controller.helpController)  # type: ignore[arg-type]
 
     engine = QQmlApplicationEngine()
-    engine.addImageProvider('scrcpy', controller.scrcpyImageProvider)
     # i18n：Globals.qml 通过该 context property 读取当前语言
     engine.rootContext().setContextProperty('i18nController', controller.i18nController)
     # maxHoverBridge / tabBarBridge 平台条件可为 None，保留 context property

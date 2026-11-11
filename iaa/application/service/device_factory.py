@@ -3,8 +3,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
-from enum import Enum
-from typing import TYPE_CHECKING, Any, Callable, Literal, cast
+from typing import TYPE_CHECKING, Any, Callable, cast
 
 from kotonebot.client.host.protocol import Instance
 from kotonebot.client.playcover import PlaycoverApp
@@ -12,6 +11,7 @@ from kotonebot.errors import UserFriendlyError
 
 from iaa.application.service.avd import AvdInstance
 from iaa.application.service.custom_emulator import CustomEmulatorInstance
+from iaa.application.service.external_scrcpy import ExternalScrcpyManager
 from iaa.config.schemas import (
     AvdDevice,
     CustomDevice,
@@ -22,7 +22,6 @@ from iaa.config.schemas import (
     TcpConnection,
     UsbConnection,
 )
-from iaa.definitions.consts import package_by_server
 from iaa.utils import asset_path
 
 _SCRCPY_BUNDLED_VERSION = '3.3.1'
@@ -31,6 +30,7 @@ if TYPE_CHECKING:
     from kotonebot.client.device import Device
     from kotonebot.client.host import AdbHostConfig
     from kotonebot.client.host.protocol import HostProtocol, MaaAdbHostConfig
+    from kotonebot.client.implements.scrcpy import ScrcpyConfig
 
 ResolvedHostTarget = Instance[Any] | PlaycoverApp
 
@@ -56,16 +56,6 @@ def mumu_maa_adb_config() -> 'MaaAdbHostConfig':
         screencap_methods=MaaAdbScreencapMethodEnum.EmulatorExtras,
         input_methods=MaaAdbInputMethodEnum.EmulatorExtras,
     )
-
-
-class LifecyclePolicy(Enum):
-    """设备生命周期策略。"""
-
-    REQUIRE_RUNNING = 'require_running'
-    """必须已在运行，否则报错（画面预览用）。"""
-
-    CHECK_AND_START = 'check_and_start'
-    """按 lifecycle 的 ``check_and_start`` 决定是否自动启动（任务执行用）。"""
 
 
 @dataclass
@@ -97,18 +87,23 @@ class DeviceFactory:
       create_device() —— 轴 2：impl 选择（auto / nemu_ipc / scrcpy / qemu_grpc / playcover）
     """
 
-    def __init__(self, config_service) -> None:
+    def __init__(
+        self,
+        config_service,
+        external_scrcpy: ExternalScrcpyManager | None = None,
+    ) -> None:
         """创建设备工厂。
 
         :param config_service: 配置服务，需提供 ``conf`` 属性以读取当前设备与游戏配置。
+        :param external_scrcpy: 外部 scrcpy 进程管理器；默认按 config 自建一个 per-tab 实例。
         """
         self._config = config_service
+        self._external_scrcpy = external_scrcpy or ExternalScrcpyManager(config_service)
 
     def resolve_host(
         self,
         device_conf: DeviceConfig,
         *,
-        policy: LifecyclePolicy,
         impl_hint: str,
     ) -> ResolvedHost:
         """按 lifecycle 类型解析出可运行的 host/instance。
@@ -116,7 +111,6 @@ class DeviceFactory:
         纯 lifecycle 轴，不做 impl 分发（AVD + qemu_grpc 的启动前准备为例外）。
 
         :param device_conf: 设备配置。
-        :param policy: 生命周期策略，决定未运行时是报错还是尝试启动。
         :param impl_hint: 控制实现提示，用于校验 lifecycle 兼容性，以及 AVD qemu_grpc 启动参数门控。
         :return: 解析结果，含 host 与可选的 ``stop_callback``。
         :raises UserFriendlyError: 设备未运行、类型不兼容或配置无效时。
@@ -127,21 +121,15 @@ class DeviceFactory:
         connection = device_conf.connection
 
         if isinstance(lifecycle, MuMuDevice):
-            return self._resolve_mumu(lifecycle, policy=policy, impl_hint=impl_hint)
+            return self._resolve_mumu(lifecycle, impl_hint=impl_hint)
         if isinstance(lifecycle, CustomDevice):
-            return self._resolve_custom(
-                lifecycle, connection, policy=policy, impl_hint=impl_hint
-            )
+            return self._resolve_custom(lifecycle, connection, impl_hint=impl_hint)
         if isinstance(lifecycle, NoDevice):
-            return self._resolve_no_device(
-                connection, policy=policy, impl_hint=impl_hint
-            )
+            return self._resolve_no_device(connection, impl_hint=impl_hint)
         if isinstance(lifecycle, AvdDevice):
-            return self._resolve_avd(
-                lifecycle, device_conf, policy=policy, impl_hint=impl_hint
-            )
+            return self._resolve_avd(lifecycle, device_conf, impl_hint=impl_hint)
         if isinstance(lifecycle, PlayCoverDevice):
-            return self._resolve_playcover(lifecycle, policy=policy)
+            return self._resolve_playcover(lifecycle)
 
         raise ValueError(f'Unknown lifecycle type: {type(lifecycle)}')
 
@@ -150,8 +138,8 @@ class DeviceFactory:
         resolved: ResolvedHost,
         *,
         impl: str,
-        use_virtual_display: bool,
-        game_server: Literal['jp', 'tw', 'cn'],
+        scrcpy_config: 'ScrcpyConfig | None' = None,
+        skip_adb_disconnect: bool = False,
     ) -> Device:
         """在已就绪的 host 上创建指定 impl 的 device driver。
 
@@ -159,15 +147,22 @@ class DeviceFactory:
 
         :param resolved: :meth:`resolve_host` 的返回结果。
         :param impl: 控制实现，如 ``'auto'`` / ``'nemu_ipc'`` / ``'scrcpy'`` / ``'qemu_grpc'`` / ``'playcover'``。
-        :param use_virtual_display: 是否启用 scrcpy 虚拟屏。
-        :param game_server: 游戏服务器标识，用于虚拟屏启动包名解析。
+        :param scrcpy_config: ``impl == 'scrcpy'`` 时使用的配置；``None`` 表示按主屏构造。
+            外部虚拟屏场景下由 :meth:`create_device_for_current_config` 持有该对象引用，
+            在本方法完成 adb 连接后写入 ``display_id``（session 到 ``start()`` 才读取）。
+        :param skip_adb_disconnect: 跳过 ``adb disconnect``，仅在外部虚拟屏场景使用。
+            ``connect_adb`` 默认会先 ``adb disconnect``，这会打断常驻外部 scrcpy 的连接。
+            此时绕开 host 的 ``create_device`` 重写直接调用 mixin，``connect`` 会按 host
+            是否有 ``adb_port`` 决定：USB host 无端口，必须一并关闭 ``connect``。
         :return: 已构造、尚未 ``start()`` 的设备实例。
         :raises ValueError: ``impl`` 未知时。
         :raises FileNotFoundError: scrcpy jar 资源缺失时。
         """
         if impl == 'playcover':
             if not isinstance(resolved.host, PlaycoverApp):
-                raise RuntimeError('PlayCover lifecycle resolved to a non-PlaycoverApp host.')
+                raise RuntimeError(
+                    'PlayCover lifecycle resolved to a non-PlaycoverApp host.'
+                )
             return resolved.host.create_device()
 
         if impl == 'qemu_grpc':
@@ -189,49 +184,43 @@ class DeviceFactory:
             # Maa ADB 的 EmulatorExtras（MuMu external_renderer_ipc）。
             return host.create_device('maa_adb', mumu_maa_adb_config())
         if impl == 'scrcpy':
-            return host.create_device(
-                'scrcpy',
-                self._build_scrcpy_config(
-                    AdbHostConfig(), use_virtual_display, game_server
-                ),
-            )
+            if scrcpy_config is None:
+                scrcpy_config = self._build_scrcpy_config(AdbHostConfig(), None)
+            if skip_adb_disconnect:
+                # host.create_device 的 connect_adb 默认 disconnect=True，会先执行
+                # adb disconnect 打断外部 scrcpy 的常驻连接。直接调用 mixin 以关掉它，
+                # 仍保留 connect 确保设备可达。scrcpy recipe 下各 host 的重写本来就只是
+                # 转调该 mixin，故等价。
+                #
+                # 但 connect 必须按 host 是否具备 adb_port 决定：USB host 只有 adb_serial，
+                # 没有 ip:port 供 adb connect 使用，kotonebot 的 _adb_target 会拒绝任何
+                # connect/disconnect=True 并抛 ValueError("adb_port is required ...")。
+                # 各 host 的 create_device 重写正是为此把 USB 的 connect 关掉；本分支绕过了
+                # 重写，必须自己复现该判断。USB 的可达性由 connect_adb 的
+                # adb wait_for(serial) 保证，不依赖 adb connect。
+                from kotonebot.client.host.adb_common import (
+                    CommonAdbCreateDeviceMixin,
+                )
+
+                return CommonAdbCreateDeviceMixin.create_device(
+                    cast(CommonAdbCreateDeviceMixin, host),
+                    'scrcpy',
+                    scrcpy_config,
+                    connect=host.adb_port is not None,
+                    disconnect=False,
+                )
+            return host.create_device('scrcpy', scrcpy_config)
 
         raise ValueError(f'Unknown control implementation: {impl}')
 
-    def create_scrcpy_preview_device(
-        self, device_conf: DeviceConfig, game_server: Literal['jp', 'tw', 'cn']
-    ) -> Device:
-        """为画面页创建 scrcpy 虚拟屏预览设备（不自动启动模拟器）。
-
-        :param device_conf: 设备配置。
-        :param game_server: 游戏服务器标识，用于虚拟屏启动包名解析。
-        :return: 已构造、尚未 ``start()`` 的 scrcpy 设备实例。
-        :raises UserFriendlyError: PlayCover 或设备未运行时。
-        """
-        if isinstance(device_conf.lifecycle, PlayCoverDevice):
-            raise UserFriendlyError('画面预览不支持 PlayCover。')
-
-        resolved = self.resolve_host(
-            device_conf,
-            policy=LifecyclePolicy.REQUIRE_RUNNING,
-            impl_hint='scrcpy',
-        )
-        return self.create_device(
-            resolved,
-            impl='scrcpy',
-            use_virtual_display=device_conf.scrcpy_virtual_display,
-            game_server=game_server,
-        )
-
     def create_device_for_current_config(
-        self, *, policy: LifecyclePolicy, impl: str | None = None
+        self, *, impl: str | None = None
     ) -> tuple[ResolvedHost, Device]:
         """scheduler 便捷入口：从当前 config 读取并创建。
 
         .. NOTE::
             需要和任务执行在同一个线程中调用。
 
-        :param policy: 生命周期策略。
         :param impl: 控制实现；默认取 ``config.device.control_impl``。
         :return: ``(resolved, device)`` 元组，其中 ``resolved.stop_callback`` 供调用方写入 ``_stop_lifecycle``。
         :raises UserFriendlyError: 设备未运行、类型不兼容或配置无效时。
@@ -240,35 +229,67 @@ class DeviceFactory:
         """
         conf = self._config.conf
         impl = impl or conf.device.control_impl
-        resolved = self.resolve_host(
-            conf.device, policy=policy, impl_hint=impl
-        )
+        resolved = self.resolve_host(conf.device, impl_hint=impl)
+
+        scrcpy_config = None
+        if impl == 'scrcpy':
+            from kotonebot.client.host import AdbHostConfig
+
+            # 必须先创建 device：create_device 内部的 connect_adb 会执行
+            # adb disconnect/connect，若发生在外部 scrcpy 启动之后会打断它的连接，
+            # 连带销毁它创建的虚拟屏，导致内部会话报 "Display N not found"。
+            scrcpy_config = self._build_scrcpy_config(AdbHostConfig(), None)
+
+        use_virtual_display = impl == 'scrcpy' and conf.device.scrcpy_virtual_display
         device = self.create_device(
             resolved,
             impl=impl,
-            use_virtual_display=conf.device.scrcpy_virtual_display,
-            game_server=conf.game.server,
+            scrcpy_config=scrcpy_config,
+            skip_adb_disconnect=use_virtual_display,
         )
+
+        if scrcpy_config is not None and use_virtual_display:
+            # 虚拟屏只能由外部 scrcpy.exe 创建；内部会话只按 id 附加，绝不自建。
+            # scrcpy 走 ADB，PlayCover 不会进入此分支；排除后 host 收窄为 Instance。
+            host = resolved.host
+            if isinstance(host, PlaycoverApp):
+                raise UserFriendlyError('scrcpy 虚拟屏不支持 PlayCover 设备。')
+            display_id = self._external_scrcpy.ensure_ready(self._host_serial(host))
+            # session 在 start() 时才读取 config，此处注入即可生效。
+            scrcpy_config.display_id = display_id
+
         return resolved, device
+
+    @staticmethod
+    def _host_serial(host: Instance[Any]) -> str:
+        """从已解析的 ADB host 取 serial，供外部 scrcpy 的 ``-s`` 使用。
+
+        与 kotonebot ``CommonAdbCreateDeviceMixin._adb_target`` 的取值规则保持一致，
+        保证内部会话与外部 exe 连到同一台设备。
+
+        :param host: :meth:`resolve_host` 解析出的 ADB host / instance。
+        :return: 设备 serial。
+        :raises UserFriendlyError: host 没有可用的 adb serial 时。
+        """
+        if host.adb_port is not None:
+            addr = f'{host.adb_ip}:{host.adb_port}'
+            return host.adb_serial or host.adb_name or addr
+        if host.adb_serial is None:
+            raise UserFriendlyError('无法解析设备序列号，无法启动外部 scrcpy 虚拟屏。')
+        return host.adb_serial
 
     def _not_running_message(
         self,
         *,
         host_name: str,
-        policy: LifecyclePolicy,
         instance_id: str | None = None,
     ) -> str:
         label = host_name
         if instance_id is not None:
             label = f'{host_name}（实例 {instance_id}）'
-        if policy is LifecyclePolicy.CHECK_AND_START:
-            return (
-                f'模拟器 {label} 未运行。'
-                '请手动启动模拟器，或在设备设置中勾选「检测并自动启动」。'
-            )
         return (
             f'模拟器 {label} 未运行。'
-            '请先运行任务（将自动启动模拟器），或手动启动模拟器后再启动设备。'
+            '请手动启动模拟器，或在设备设置中勾选「检测并自动启动」。'
         )
 
     def _maybe_start(
@@ -276,11 +297,8 @@ class DeviceFactory:
         instance: Instance,
         *,
         check_and_start: bool,
-        policy: LifecyclePolicy,
     ) -> tuple[bool, Callable[[], None] | None]:
         """启动实例（若需要）。返回 (started_by_us, stop_callback)。"""
-        if policy is LifecyclePolicy.REQUIRE_RUNNING:
-            return False, None
         if check_and_start and not instance.running():
             logger.info('Device is not running, starting: %s', instance)
             instance.start()
@@ -293,14 +311,12 @@ class DeviceFactory:
         instance: Instance,
         *,
         host_name: str,
-        policy: LifecyclePolicy,
         instance_id: str | None = None,
     ) -> None:
         if not instance.running():
             raise UserFriendlyError(
                 self._not_running_message(
                     host_name=host_name,
-                    policy=policy,
                     instance_id=instance_id,
                 )
             )
@@ -337,7 +353,6 @@ class DeviceFactory:
         self,
         lifecycle: MuMuDevice,
         *,
-        policy: LifecyclePolicy,
         impl_hint: str,
     ) -> ResolvedHost:
         from kotonebot.client.host import Mumu12Host, Mumu12V5Host
@@ -349,13 +364,11 @@ class DeviceFactory:
         started_by_us, stop_callback = self._maybe_start(
             host,
             check_and_start=lifecycle.check_and_start,
-            policy=policy,
         )
         if not started_by_us:
             self._require_running(
                 host,
                 host_name=host_name,
-                policy=policy,
                 instance_id=lifecycle.instance_id,
             )
 
@@ -378,7 +391,6 @@ class DeviceFactory:
         lifecycle: CustomDevice,
         connection,
         *,
-        policy: LifecyclePolicy,
         impl_hint: str,
     ) -> ResolvedHost:
         start_command = (lifecycle.start_command or '').strip()
@@ -400,7 +412,9 @@ class DeviceFactory:
             if not device_serial:
                 raise ValueError('USB 连接模式下，自定义设备需要填写设备序列号。')
         else:
-            raise ValueError('自定义设备不支持自动连接（auto）模式，请选择 USB 或 TCP。')
+            raise ValueError(
+                '自定义设备不支持自动连接（auto）模式，请选择 USB 或 TCP。'
+            )
 
         custom_instance = CustomEmulatorInstance(
             adb_ip=adb_ip,
@@ -416,10 +430,7 @@ class DeviceFactory:
         started_by_us, stop_callback = self._maybe_start(
             custom_instance,
             check_and_start=lifecycle.check_and_start,
-            policy=policy,
         )
-        if not started_by_us and policy is LifecyclePolicy.REQUIRE_RUNNING:
-            self._require_running(custom_instance, host_name='模拟器', policy=policy)
 
         if impl_hint == 'nemu_ipc':
             raise UserFriendlyError(
@@ -437,7 +448,6 @@ class DeviceFactory:
         self,
         connection,
         *,
-        policy: LifecyclePolicy,
         impl_hint: str,
     ) -> ResolvedHost:
         from kotonebot.client.host import PhysicalAndroidHost
@@ -493,14 +503,15 @@ class DeviceFactory:
                 impl=impl_hint,
             )
 
-        raise UserFriendlyError('设备类型为"无"时，连接方式不能为自动，请选择 USB 或 TCP。')
+        raise UserFriendlyError(
+            '设备类型为"无"时，连接方式不能为自动，请选择 USB 或 TCP。'
+        )
 
     def _resolve_avd(
         self,
         lifecycle: AvdDevice,
         device_conf: DeviceConfig,
         *,
-        policy: LifecyclePolicy,
         impl_hint: str,
     ) -> ResolvedHost:
         from iaa.application.service.avd import AvdHost
@@ -521,13 +532,6 @@ class DeviceFactory:
             lifecycle.extra_args.split() if lifecycle.extra_args.strip() else []
         )
 
-        # qemu_grpc 直接读取硬件帧缓冲，wm size 无法改变实际分辨率。
-        if impl_hint == 'qemu_grpc' and device_conf.resolution_method != 'keep':
-            raise UserFriendlyError(
-                'QEMU gRPC 模式不支持修改分辨率，请在「分辨率设置」中选择「保持原始分辨率」，'
-                '并在 AVD Manager 中预先将 LCD 分辨率配置为 1280x720。'
-            )
-
         # qemu_grpc 需要 AVD 以 -grpc <port> 启动；若用户未在 extra_args 中指定则注入默认端口。
         if impl_hint == 'qemu_grpc' and '-grpc' not in avd_instance._extra_args:
             avd_instance._extra_args += ['-grpc', '8554']
@@ -543,10 +547,7 @@ class DeviceFactory:
         started_by_us, stop_callback = self._maybe_start(
             avd_instance,
             check_and_start=lifecycle.check_and_start,
-            policy=policy,
         )
-        if not started_by_us and policy is LifecyclePolicy.REQUIRE_RUNNING:
-            self._require_running(avd_instance, host_name='模拟器', policy=policy)
 
         if impl_hint == 'nemu_ipc':
             raise UserFriendlyError(
@@ -563,8 +564,6 @@ class DeviceFactory:
     def _resolve_playcover(
         self,
         lifecycle: PlayCoverDevice,
-        *,
-        policy: LifecyclePolicy,
     ) -> ResolvedHost:
         from kotonebot.client.playcover import Playcover
         from iaa.definitions.consts import bundle_id_by_server
@@ -576,19 +575,16 @@ class DeviceFactory:
 
         started_by_us = False
         stop_callback = None
-        if policy is LifecyclePolicy.CHECK_AND_START:
-            if lifecycle.check_and_start and not app.running():
-                logger.info('PlayCover app not running, launching: %s', bundle_id)
-                app.launch()
-                app.wait_available(timeout=60)
-                started_by_us = True
-                stop_callback = app.terminate
+        if lifecycle.check_and_start and not app.running():
+            logger.info('PlayCover app not running, launching: %s', bundle_id)
+            app.launch()
+            app.wait_available(timeout=60)
+            started_by_us = True
+            stop_callback = app.terminate
 
         if not app.running():
-            if policy is LifecyclePolicy.CHECK_AND_START:
-                raise RuntimeError('游戏未在运行。请启动游戏，或在配置里启用「检查并启动」。')
-            raise UserFriendlyError(
-                '游戏未在运行。请先运行任务（将自动启动模拟器），或手动启动游戏后再启动设备。'
+            raise RuntimeError(
+                '游戏未在运行。请启动游戏，或在配置里启用「检查并启动」。'
             )
 
         return ResolvedHost(
@@ -601,29 +597,18 @@ class DeviceFactory:
     @staticmethod
     def _build_scrcpy_config(
         adb_config: 'AdbHostConfig',
-        use_virtual_display: bool,
-        game_server: Literal['jp', 'tw', 'cn'],
+        display_id: int | None,
     ):
-        from kotonebot.client.implements.scrcpy import ScrcpyConfig, VirtualDisplayConfig
+        from kotonebot.client.implements.scrcpy import ScrcpyConfig
 
         jar_path = asset_path('scrcpy.jar')
         if not os.path.isfile(jar_path):
             raise FileNotFoundError(f'Scrcpy jar not found: {jar_path}')
 
-        virtual_display_config = None
-        if use_virtual_display:
-            virtual_display_config = VirtualDisplayConfig(
-                enabled=True,
-                reuse_existing=True,
-                launch_package=package_by_server(game_server),
-                width=1280,
-                height=720,
-                system_decorations=False,
-            )
-
         return ScrcpyConfig(
             timeout=adb_config.timeout,
             server_jar_path=jar_path,
             server_version=_SCRCPY_BUNDLED_VERSION,
-            virtual_display=virtual_display_config,
+            display_id=display_id,
+            virtual_display=None,
         )

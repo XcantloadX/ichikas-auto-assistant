@@ -72,7 +72,6 @@ PageContainer {
     property var serverOptions: []
     property var linkOptions: []
     property var controlImplOptions: []
-    property var resolutionOptions: []
     property var challengeCharacters: []
     property var challengeAwards: []
     property var eventShopItems: []
@@ -131,13 +130,6 @@ PageContainer {
             return true
         })
     }
-    readonly property var resolutionOptionsForImpl: {
-        if (root.controlImpl === "qemu_grpc") {
-            return [{value: "keep", label: App.Globals.t("settings.option.resolution.keep")}]
-        }
-        return root.resolutionOptions
-    }
-
     // ── 校验问题映射：完整 dot path → {severity, message} ──
     readonly property var errors: (function() {
         var map = {}
@@ -301,7 +293,6 @@ PageContainer {
         root.serverOptions = JSON.parse(root.formController.serverOptionsJson())
         root.linkOptions = JSON.parse(root.formController.linkOptionsJson())
         root.controlImplOptions = JSON.parse(root.formController.controlImplOptionsJson())
-        root.resolutionOptions = JSON.parse(root.formController.resolutionOptionsJson())
         root.challengeCharacters = JSON.parse(root.formController.challengeCharactersJson())
         root.challengeAwards = JSON.parse(root.formController.challengeAwardsJson())
         root.eventShopItems = JSON.parse(root.formController.eventShopItemsJson())
@@ -531,21 +522,6 @@ PageContainer {
                     binder: formB
                     field: "device.scrcpy_virtual_display"
                     visible: root.controlImpl === "scrcpy"
-                }
-                FormResolutionSelect {
-                    label: App.Globals.t("settings.field.device.resolution_method")
-                    binder: formB
-                    field: "device.resolution_method"
-                    options: root.resolutionOptionsForImpl
-                    enabled: root.controlImpl !== "qemu_grpc"
-                    resetEnabled: root.controlImpl !== "qemu_grpc"
-                    onResetRequested: root.formController.resetResolution()
-                    help: App.Globals.t("settings.help.resolution_method")
-                }
-                FormNotice {
-                    style: "warning"
-                    content: App.Globals.t("settings.notice.resolution_wm_size_warning")
-                    visible: root.controlImpl !== "qemu_grpc" && root.formController.config?.device?.resolution_method === "wm_size"
                 }
                 FormNotice {
                     style: "tip"

@@ -1,11 +1,10 @@
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from iaa.application.qt.controllers.settings_controller import SettingsController
 from iaa.config.base import IaaConfig
-from iaa.config.schemas import MuMuEmulatorData
 
 
 def make_conf() -> IaaConfig:
@@ -17,11 +16,6 @@ def make_conf() -> IaaConfig:
             'game': {
                 'server': 'jp',
                 'link_account': 'google',
-                'emulator': 'mumu_v5',
-                'control_impl': 'scrcpy',
-                'check_emulator': False,
-                'scrcpy_virtual_display': True,
-                'emulator_data': {'instance_id': '42'},
             },
             'live': {},
         }
@@ -39,63 +33,50 @@ def make_config_service(conf: IaaConfig, *, save: Mock | None = None) -> SimpleN
 
 
 class SettingsControllerTests(unittest.TestCase):
-    def test_save_json_forces_tw_link_account_to_no(self) -> None:
+    def _controller(self, *, language: str = 'zh_CN'):
         conf = make_conf()
-        config_service = make_config_service(conf, save=Mock())
-        controller = SettingsController(
-            SimpleNamespace(
-                config=config_service,
-                scheduler=SimpleNamespace(device=None, connect_device=Mock()),
-            )
-        )
-        state = json.loads(controller.stateJson())
-        state['game']['server'] = 'tw'
-        state['game']['linkAccount'] = 'google_play'
-        controller.saveJson(json.dumps(state, ensure_ascii=False))
-        self.assertEqual(conf.game.server, 'tw')
-        self.assertEqual(conf.game.link_account, 'no')
-        config_service.save.assert_not_called()
-        config_service.save_shared.assert_called_once()
+        service = SimpleNamespace(config=make_config_service(conf, save=Mock()))
+        controller = SettingsController(service, get_language=lambda: language)
+        return controller, service
 
-    @patch('kotonebot.client.host.Mumu12V5Host.list')
-    def test_refresh_mumu_instances_preserves_existing_selection(self, list_mock: Mock) -> None:
-        list_mock.return_value = [SimpleNamespace(id='42', name='Main'), SimpleNamespace(id='43', name='Alt')]
-        conf = make_conf()
-        controller = SettingsController(
-            SimpleNamespace(
-                config=make_config_service(conf, save=Mock()),
-                scheduler=SimpleNamespace(device=None, connect_device=Mock()),
-            )
-        )
-        payload = json.loads(controller.refreshMumuInstancesJson())
-        self.assertEqual(payload['selectedId'], '42')
-        self.assertEqual(len(payload['items']), 3)
+    def test_save_forces_tw_link_account_to_no(self) -> None:
+        controller, service = self._controller()
+        controller.setField('game.server', 'tw')
+        controller.setField('game.link_account', 'google_play')
 
-    @patch('kotonebot.client.host.Mumu12V5Host.list')
-    def test_refresh_mumu_instances_prefers_ui_selected_id(self, list_mock: Mock) -> None:
-        list_mock.return_value = [SimpleNamespace(id='42', name='Main'), SimpleNamespace(id='43', name='Alt')]
-        conf = make_conf()
-        controller = SettingsController(
-            SimpleNamespace(
-                config=make_config_service(conf, save=Mock()),
-                scheduler=SimpleNamespace(device=None, connect_device=Mock()),
-            )
-        )
-        payload = json.loads(controller.refreshMumuInstancesJsonFor('mumu_v5', '43'))
-        self.assertEqual(payload['selectedId'], '43')
-        self.assertIn('当前选择 ID: 43', payload['statusText'])
+        self.assertTrue(controller.save())
+        self.assertEqual(service.config.conf.game.server, 'tw')
+        self.assertEqual(service.config.conf.game.link_account, 'no')
+        service.config.save.assert_called_once()
 
-    def test_state_json_exposes_saved_mumu_instance(self) -> None:
-        conf = make_conf()
-        conf.game.emulator_data = MuMuEmulatorData(instance_id='42')
-        controller = SettingsController(
-            SimpleNamespace(
-                config=make_config_service(conf, save=Mock()),
-                scheduler=SimpleNamespace(device=None, connect_device=Mock()),
-            )
+    def test_draft_view_and_discard(self) -> None:
+        controller, _ = self._controller()
+        controller.setField('game.server', 'tw')
+
+        self.assertEqual(controller.config['game']['server'], 'tw')
+        self.assertTrue(controller.isDirty())
+        self.assertTrue(controller.discard())
+        self.assertFalse(controller.isDirty())
+        self.assertEqual(controller.config['game']['server'], 'jp')
+
+    def test_normalize_no_longer_writes_resolution_method(self) -> None:
+        controller, _ = self._controller()
+        merged = controller._normalize(
+            {
+                'device': {
+                    'control_impl': 'qemu_grpc',
+                    'lifecycle': {'type': 'avd'},
+                    'connection': {'type': 'auto'},
+                },
+                'game': {'server': 'jp', 'link_account': 'no'},
+            }
         )
-        state = json.loads(controller.stateJson())
-        self.assertEqual(state['game']['mumuInstanceId'], '42')
+        self.assertNotIn('resolution_method', merged['device'])
+
+    def test_server_options_use_injected_language(self) -> None:
+        controller, _ = self._controller(language='en_US')
+        servers = json.loads(controller.serverOptionsJson())
+        self.assertEqual(servers[0], {'value': 'jp', 'label': 'JP'})
 
 
 if __name__ == '__main__':

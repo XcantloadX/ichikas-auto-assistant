@@ -7,93 +7,17 @@ from typing import TYPE_CHECKING, Callable, Any
 from kotonebot.client.device import Device, Size
 from kotonebot.client.scaler import ProportionalScaler
 from kotonebot.errors import DeviceConnectionError, UserFriendlyError
-from iaa.config.schemas import PlayCoverDevice
-from iaa.application.service.device_factory import DeviceFactory, LifecyclePolicy
-from iaa.definitions.consts import package_by_server
-
-if TYPE_CHECKING:
-    from .iaa_service import IaaService
+from iaa.application.service.device_factory import DeviceFactory
 from iaa.tasks.registry import TASK_INFOS, name_from_id
 from iaa.context import init as init_config_context
 from iaa.context import set_task_reporter, reset_task_reporter, hub as progress_hub
 from iaa.i18n import tstr
 from iaa.progress import TaskProgressEvent, TaskReporter
 
+if TYPE_CHECKING:
+    from .iaa_service import IaaService
+
 logger = logging.getLogger(__name__)
-TARGET_RESOLUTION = '1280x720'
-
-
-
-def _parse_wm_size_output(output: str) -> str | None:
-    """
-    解析 `wm size` 命令输出，返回原始物理分辨率。
-    
-    输出格式示例：
-    - "Physical size: 1080x1920"
-    - "Physical size: 1080x1920\\nOverride size: 1280x720"
-    """
-    import re
-    match = re.search(r'Physical size:\s*(\d+x\d+)', output)
-    if match:
-        return match.group(1)
-    return None
-
-
-def _setup_resolution(
-    device: 'Device',
-    resolution_method: str,
-    package_name: str
-) -> str | None:
-    """
-    设置设备分辨率。
-
-    :param device: 设备实例
-    :param resolution_method: 分辨率设置方式 ('keep', 'wm_size')
-    :param package_name: 游戏包名，用于 kill 游戏
-    :return: 原始物理分辨率，用于恢复；如果不需修改则返回 None
-    """
-    if resolution_method == 'keep':
-        logger.debug('Resolution method is "keep", skip resolution setup.')
-        return None
-
-    result = device.commands.adb_shell('wm size')
-    original = _parse_wm_size_output(result)
-    
-    if original is None:
-        logger.warning('Failed to parse wm size output: %s', result)
-        return None
-    
-    if original == TARGET_RESOLUTION:
-        logger.debug('Current resolution is already %s, skip.', TARGET_RESOLUTION)
-        return None
-    
-    # device.commands.adb_shell(f'am force-stop {package_name}')
-    # logger.info('Killed game package: %s', package_name)
-    # time.sleep(1)
-
-    device.commands.adb_shell(f'wm size {TARGET_RESOLUTION}')
-    logger.info('Set resolution from %s to %s', original, TARGET_RESOLUTION)
-    time.sleep(0.5)
-
-    # 然后再启动
-    device.commands.launch_app(package_name)
-    
-
-    return original
-
-
-def _restore_resolution(device: 'Device', original_resolution: str) -> None:
-    """
-    恢复设备分辨率。
-    
-    :param device: 设备实例
-    :param original_resolution: 原始分辨率
-    """
-    try:
-        device.commands.adb_shell('wm size reset')
-        logger.info('Reset resolution to original.')
-    except Exception as e:
-        logger.warning('Failed to reset resolution: %s', e)
 
 
 class SchedulerService:
@@ -126,15 +50,8 @@ class SchedulerService:
         """当前正在执行的任务的设备"""
         self._device_started: bool = False
         """设备生命周期是否已启动"""
-        self._original_resolution: str | None = None
-        """原始分辨率，用于恢复"""
-        self._connect_thread: threading.Thread | None = None
-        """设备连接线程"""
         self._stop_lifecycle: 'Callable[[], None] | None' = None
         """完成后关闭模拟器的回调，仅本次由 iaa 启动时设置"""
-        # TODO: _ensure_device_started 放在这里看起来有点 hacky。需要讨论一个更好的设计？
-        self._ensure_device_started: Callable[[], None] | None = None
-        """scrcpy 虚拟屏模式下由 Tab 注入，任务启动前同步等待 UI 虚拟屏就绪。"""
         self._device_factory: DeviceFactory | None = DeviceFactory(iaa_service.config)
         """设备创建入口；GUI 下由 TabManager 按 tab 注入，与 config 绑定。"""
 
@@ -173,8 +90,7 @@ class SchedulerService:
 
             # 附加当前配置
             try:
-                from iaa.context import conf as get_conf  # noqa: PLC0415
-                scope.set_extra('config', get_conf().model_dump_json())
+                scope.set_extra('config', self.iaa.config.conf.model_dump_json())
             except Exception:
                 logger.warning('Failed to attach config to Sentry report.', exc_info=True)
 
@@ -367,9 +283,6 @@ class SchedulerService:
                         stop_recording()
                     except Exception as e:
                         logger.warning('Failed to stop screen recording: %s', e)
-                if self.device is not None and self._original_resolution is not None:
-                    _restore_resolution(self.device, self._original_resolution)
-                    self._original_resolution = None
                 if self.device is not None and self._device_started:
                     try:
                         self.device.stop()
@@ -453,7 +366,7 @@ class SchedulerService:
             self._flow_controller.request_interrupt()
         if block:
             self._thread.join()
-        # Note: device.stop() and resolution restore are handled in finally block of _runner
+        # Note: device.stop() is handled in the finally block of _runner
 
     def run_single(
         self,
@@ -476,43 +389,6 @@ class SchedulerService:
             return [(task_id, _call)]
         self.__start_tasks(_get, thread_name="IAA-Scheduler-Manual", run_in_thread=run_in_thread)
 
-    def connect_device(self, on_success: Callable[[], None] | None = None, on_error: Callable[[Exception], None] | None = None) -> None:
-        """
-        在后台线程中连接设备。
-
-        :param on_success: 连接成功后的回调。
-        :param on_error: 连接失败后的回调。
-        """
-        if self.device is not None:
-            if on_success:
-                on_success()
-            return
-        
-        if self._connect_thread is not None and self._connect_thread.is_alive():
-            return
-        
-        def _connect() -> None:
-            try:
-                logger.info("Connecting to device...")
-                resolved, device = self._require_device_factory().create_device_for_current_config(
-                    policy=LifecyclePolicy.CHECK_AND_START
-                )
-                self._stop_lifecycle = resolved.stop_callback
-                device.orientation = 'landscape'
-                device.start()
-                self.device = device
-                self._device_started = True
-                logger.info("Device connected successfully.")
-                if on_success:
-                    on_success()
-            except Exception as e:
-                logger.exception("Failed to connect device: %s", e)
-                if on_error:
-                    on_error(e)
-        
-        self._connect_thread = threading.Thread(target=_connect, name="IAA-DeviceConnect", daemon=True)
-        self._connect_thread.start()
-
     def capture_screenshot(self):
         """
         获取当前设备截图。
@@ -524,9 +400,7 @@ class SchedulerService:
             return self.device.screenshot()
 
         logger.info("No active scheduler device. Creating a temporary device for screenshot capture.")
-        resolved, device = self._require_device_factory().create_device_for_current_config(
-            policy=LifecyclePolicy.CHECK_AND_START
-        )
+        resolved, device = self._require_device_factory().create_device_for_current_config()
         device.orientation = 'landscape'
         started = False
         try:
@@ -556,23 +430,10 @@ class SchedulerService:
         # 因为导入 kotonebot 开销较大，这里延迟导入
         from kotonebot.backend.context.context import init_context
 
-        if self._ensure_device_started is not None:
-            self._ensure_device_started()
-
-        resolved, device = self._require_device_factory().create_device_for_current_config(
-            policy=LifecyclePolicy.CHECK_AND_START
-        )
+        resolved, device = self._require_device_factory().create_device_for_current_config()
         self._stop_lifecycle = resolved.stop_callback  # 原本在 _maybe_start 里设置
         device.orientation = 'landscape'
 
-        # 设置分辨率（PlayCover 不走 ADB，直接跳过）
-        device_conf = self.iaa.config.conf.device
-        if not isinstance(device_conf.lifecycle, PlayCoverDevice):
-            package_name = package_by_server(self.iaa.config.conf.game.server)
-            self._original_resolution = _setup_resolution(device, device_conf.resolution_method, package_name)
-        else:
-            self._original_resolution = None
-        
         init_context(target_device=device, force=True)
         from kotonebot.backend.context.context import get_context
         _ctx = get_context()
@@ -609,5 +470,3 @@ class SchedulerService:
             and info.get_enabled is not None
             and info.get_enabled(conf)
         ]
-
-
