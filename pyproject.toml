@@ -14,7 +14,7 @@ authors = [
 ]
 dynamic = ["version"]
 dependencies = [
-    "kotonebot[android]==0.21.0",
+    "kotonebot[android]==0.22.0",
     "grpcio",
     "numpy<2.0",
     "onnxruntime==1.14.0 ; sys_platform == 'win32' or sys_platform == 'linux'",
@@ -31,7 +31,6 @@ dependencies = [
     "plyer>=2.1.0",
     "click",
     "opencv-python==4.10.0.84 ; sys_platform == 'win32'",
-    # PyPI 上的 av 14.3.0 是空发布（无任何文件），取最近的 14.2.0
     "av==14.2.0 ; sys_platform == 'win32'",
 ]
 

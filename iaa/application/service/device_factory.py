@@ -48,7 +48,7 @@ def mumu_maa_adb_config() -> 'MaaAdbHostConfig':
     :return: 供 ``create_device('maa_adb', ...)`` 使用的主机配置。
     """
     from kotonebot.client.host.protocol import MaaAdbHostConfig
-    from kotonebot.client.maa_backend import (
+    from kotonebot.client.implements import (
         MaaAdbInputMethodEnum,
         MaaAdbScreencapMethodEnum,
     )
