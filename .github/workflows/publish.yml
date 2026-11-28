@@ -1,7 +1,7 @@
 name: Publish
 
 # 一次触发产出全部发布物：wheel（PyPI）+ launcher（GitHub Release 附件）。
-# 两个发布目标都可在手动触发时取消勾选，方便只构建、只发其一。
+# 两种触发方式：推送 v* tag 自动发布全部目标；手动触发可取消勾选，方便只构建、只发其一。
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +13,9 @@ on:
         description: '创建 GitHub Release（草稿，附 launcher zip）'
         type: boolean
         default: true
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
@@ -125,7 +128,8 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: build
-    if: inputs.publish_pypi
+    # tag push 事件没有 inputs，需显式放行；手动触发时仍按勾选决定。
+    if: github.event_name == 'push' || inputs.publish_pypi
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -143,7 +147,8 @@ jobs:
   release:
     name: Draft GitHub release
     needs: build
-    if: inputs.publish_release
+    # tag push 事件没有 inputs，需显式放行；手动触发时仍按勾选决定。
+    if: github.event_name == 'push' || inputs.publish_release
     runs-on: ubuntu-latest
     permissions:
       contents: write
