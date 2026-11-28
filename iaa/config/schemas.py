@@ -84,6 +84,8 @@ class DeviceConfig(BaseModel):
     """
     scrcpy_virtual_display: bool = False
     """启用后由随包的外部 ``scrcpy.exe`` 创建虚拟屏，应用只附加到该屏（仅 Windows）。"""
+    check_game_installed: bool = True
+    """启动前校验 ``game.server`` 对应的游戏包是否已安装；使用非官方渠道包时可设为 ``False`` 跳过。"""
     stop_on_finish: bool = False
 
 

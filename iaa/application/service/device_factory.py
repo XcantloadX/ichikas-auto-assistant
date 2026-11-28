@@ -22,6 +22,7 @@ from iaa.config.schemas import (
     TcpConnection,
     UsbConnection,
 )
+from iaa.definitions.consts import package_by_server
 from iaa.utils import asset_path
 
 _SCRCPY_BUNDLED_VERSION = '3.3.1'
@@ -223,13 +224,17 @@ class DeviceFactory:
 
         :param impl: 控制实现；默认取 ``config.device.control_impl``。
         :return: ``(resolved, device)`` 元组，其中 ``resolved.stop_callback`` 供调用方写入 ``_stop_lifecycle``。
-        :raises UserFriendlyError: 设备未运行、类型不兼容或配置无效时。
+        :raises UserFriendlyError: 设备未运行、游戏未安装、类型不兼容或配置无效时。
         :raises ValueError: lifecycle 类型未知或 impl 不支持当前 lifecycle 时。
         :raises RuntimeError: host 查询失败或 MuMu 应用保活冲突时。
         """
         conf = self._config.conf
         impl = impl or conf.device.control_impl
         resolved = self.resolve_host(conf.device, impl_hint=impl)
+        # 必须在 resolve_host 之后：模拟器可能刚由 check_and_start 拉起，设备在线后
+        # serial 才有效、才能查包。又必须在创建设备 / 拉起外部 scrcpy 之前，避免游戏
+        # 未安装时仍走完整个启动链，最后静默等首帧直到 180 秒超时。
+        self._ensure_game_installed(resolved)
 
         scrcpy_config = None
         if impl == 'scrcpy':
@@ -277,6 +282,47 @@ class DeviceFactory:
         if host.adb_serial is None:
             raise UserFriendlyError('无法解析设备序列号，无法启动外部 scrcpy 虚拟屏。')
         return host.adb_serial
+
+    def _ensure_game_installed(self, resolved: ResolvedHost) -> None:
+        """启动设备前确认当前服务器对应的游戏包已安装在目标设备上。
+
+        ``--start-app`` 找不到包时虚拟屏不会产生任何画面帧：外部 scrcpy 窗口
+        保持隐藏（首帧前 ``SDL_WINDOW_HIDDEN``），内部会话等首帧直到 180 秒超时。
+        提前校验把这种静默失败转换成明确提示。
+
+        .. NOTE::
+            需要在 :meth:`resolve_host` 之后调用，此时设备已在线、serial 有效。
+
+        :param resolved: :meth:`resolve_host` 的结果，用于取得目标设备 serial。
+        :raises UserFriendlyError: 游戏未安装、无法解析 serial 或检查本身失败时。
+        """
+        # PlayCover 不走 ADB，且 _resolve_playcover 已按 bundle_id 确认应用存在。
+        if isinstance(resolved.host, PlaycoverApp):
+            return
+
+        conf = self._config.conf
+        if not conf.device.check_game_installed:
+            return
+
+        server = conf.game.server
+        package = package_by_server(server)
+        # 复用 _host_serial：与内部 adb 连接、外部 scrcpy 的 -s 取同一台设备。
+        serial = self._host_serial(cast(Instance[Any], resolved.host))
+        try:
+            from adbutils import adb  # noqa: PLC0415
+
+            output = adb.device(serial=serial).shell(['pm', 'path', package])
+        except Exception as exc:  # noqa: BLE001
+            raise UserFriendlyError(
+                f'无法检查游戏安装状态（设备 {serial}）：{exc}'
+            ) from exc
+        if str(output).strip().startswith('package:'):
+            return
+
+        raise UserFriendlyError(
+            f'设备上未安装当前服务器（{server}）对应的游戏：{package}。\n'
+            '请安装该版本，或在设置中切换到与设备上已安装版本一致的服务器。\n'
+        )
 
     def _not_running_message(
         self,
