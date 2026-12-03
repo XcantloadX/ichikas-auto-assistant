@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QFileDialog
 from iaa.application.service.iaa_service import IaaService
 from iaa.i18n import translate
 from iaa.config.live_presets import AutoLivePreset, LivePresetManager
-from iaa.tasks.registry import TASK_INFOS
+from iaa.tasks.registry import TASK_CATALOG
 
 from iaa.tasks.live.auto_live_constants import (
     AP_KEEP_UNCHANGED,
@@ -128,17 +128,17 @@ class RunController(QObject):
     def tasksStateJson(self) -> str:
         conf = self._iaa.config.conf
         items: list[dict[str, object]] = []
-        for info in TASK_INFOS.values():
-            if info.task_id.startswith('_'):  # 内部任务，不在主界面展示
+        for spec in TASK_CATALOG.all():
+            if spec.id.startswith('_'):  # 内部任务，不在主界面展示
                 continue
             items.append(
                 {
-                    'id': info.task_id,
-                    'name': info.display_name,
-                    'kind': info.kind,
-                    'enabled': info.get_enabled(conf) if info.get_enabled is not None else False,
+                    'id': spec.id,
+                    'name': spec.name,
+                    'kind': 'manual' if spec.manual else 'regular',
+                    'enabled': spec.enabled(conf) if spec.enabled is not None else False,
                     'runnable': True,
-                    'checkable': info.get_enabled is not None,
+                    'checkable': spec.enabled is not None,
                 }
             )
         return json.dumps(items, ensure_ascii=False)

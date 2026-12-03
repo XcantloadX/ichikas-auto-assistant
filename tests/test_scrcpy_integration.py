@@ -26,6 +26,7 @@ def _conf() -> IaaConfig:
                 },
                 'control_impl': 'scrcpy',
                 'scrcpy_virtual_display': True,
+                'check_game_installed': False,
             },
             'game': {
                 'server': 'jp',
@@ -76,7 +77,7 @@ class ScrcpyIntegrationTests(unittest.TestCase):
                 return_value=fake_device,
             ) as mixin_create,
         ):
-            scheduler._SchedulerService__prepare_context()
+            scheduler._create_device()
 
         self.assertIs(scheduler.device, fake_device)
         mixin_create.assert_called_once()
@@ -109,13 +110,19 @@ class ScrcpyIntegrationTests(unittest.TestCase):
         scheduler = SchedulerService(iaa_service)
         fake_device = MagicMock()
 
-        def fake_prepare_context() -> None:
+        def fake_create_device() -> MagicMock:
             scheduler.device = fake_device
-            scheduler._device_started = True
+            return fake_device
 
+        fake_kotone_conf = SimpleNamespace(
+            loop=SimpleNamespace(loop_callbacks=[]),
+            device=SimpleNamespace(default_logic_resolution=None, default_scaler_factory=None),
+        )
         with (
-            patch.object(scheduler, '_SchedulerService__prepare_context', fake_prepare_context),
-            patch.object(scheduler, '_get_enabled_tasks', return_value=[]),
+            patch.object(scheduler, '_create_device', fake_create_device),
+            patch.object(scheduler, '_get_enabled_tasks', return_value=()),
+            patch('iaa.application.service.scheduler.init_config_context'),
+            patch('kotonebot.config.conf', return_value=fake_kotone_conf),
         ):
             scheduler.start_regular(run_in_thread=False)
 

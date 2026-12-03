@@ -1,5 +1,5 @@
 import locale
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from typing import Literal
 
@@ -13,6 +13,10 @@ SUPPORTED_LANGUAGES: tuple[GuiLanguage, ...] = ('auto', 'zh_CN', 'en_US')
 class TStr:
     zh_CN: str
     en_US: str
+    key: str = ''
+    """翻译键。为空表示这是一对字面文案。"""
+    params: dict[str, object] = field(default_factory=dict)
+    """``**kwargs`` 透传容器，供进度事件在展示层重新渲染。"""
 
     def __str__(self) -> str:
         return self.resolve('auto')
@@ -25,7 +29,12 @@ class TStr:
     def format(self, **kwargs: object) -> 'TStr':
         zh = {k: v.zh_CN if isinstance(v, TStr) else v for k, v in kwargs.items()}
         en = {k: v.en_US if isinstance(v, TStr) else v for k, v in kwargs.items()}
-        return TStr(zh_CN=self.zh_CN.format(**zh), en_US=self.en_US.format(**en))
+        return TStr(
+            zh_CN=self.zh_CN.format(**zh),
+            en_US=self.en_US.format(**en),
+            key=self.key,
+            params={**self.params, **kwargs},
+        )
 
 
 _TRANSLATIONS: dict[str, TStr] = {
@@ -1533,6 +1542,10 @@ _TRANSLATIONS: dict[str, TStr] = {
         zh_CN='阶段失败：{name}',
         en_US='Phase failed: {name}',
     ),
+    'progress.phase_with_count': TStr(
+        zh_CN='{name} ({current}/{total})',
+        en_US='{name} ({current}/{total})',
+    ),
     'progress.task_started_default': TStr(
         zh_CN='任务开始',
         en_US='Task started',
@@ -1686,7 +1699,7 @@ def translate(language: str, key: str, **kwargs: object) -> str:
 def tstr(key: str) -> TStr:
     """返回 key 对应的 TStr；key 不存在时返回两侧均为 key 本身的占位对象。"""
     t = _TRANSLATIONS.get(key)
-    return t if t is not None else TStr(zh_CN=key, en_US=key)
+    return TStr(zh_CN=t.zh_CN, en_US=t.en_US, key=key) if t is not None else TStr(zh_CN=key, en_US=key, key=key)
 
 def translate_error(language: str, error: str | BaseException) -> str:
     if language == 'auto':

@@ -103,10 +103,10 @@ tools/
 
 Tasks are registered in `iaa/tasks/registry.py` in two categories:
 
-- **Regular tasks** — run automatically in sequence during a normal session (`start_game`, `cm`, `solo_live`, `challenge_live`, `activity_story`, `gift`, `area_convos`, `event_shop`)
-- **Manual tasks** — user-triggered explicitly (`main_story`, `auto_live`, `mission_rewards`)
+- **Regular tasks** — run automatically in sequence during a normal session (`start_game`, `cm`, `solo_live`, `challenge_live`, `activity_story`, `gift`, `area_convos`, `event_shop`, `mission_rewards`)
+- **Manual tasks** — user-triggered explicitly (`main_story`, `auto_live`), declared as `TaskSpec(manual=True)`
 
-`auto_live` is the only task with `supports_kwargs=True`; it accepts a `plan` kwarg built from CLI flags or the GUI dialog.
+`auto_live` accepts a `plan` kwarg built from CLI flags or the GUI dialog; single-run arguments are bound into the task function at call time, so no capability flag is needed.
 
 To add a new task: implement the function, register it in `registry.py`, add scheduler enable switches, extend `iaa/config/schemas.py` and `iaa/config/base.py`, update existing `conf/*.json` files, and expose settings in the GUI. Use the `iaa-task-integration` skill.
 

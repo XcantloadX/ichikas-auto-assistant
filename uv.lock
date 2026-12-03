@@ -624,7 +624,7 @@ requires-dist = [
     { name = "av", marker = "sys_platform == 'win32'", specifier = "==14.2.0" },
     { name = "click" },
     { name = "grpcio" },
-    { name = "kotonebot", extras = ["android"], specifier = "==0.21.0" },
+    { name = "kotonebot", extras = ["android"], specifier = "==0.23.0" },
     { name = "numpy", specifier = "<2.0" },
     { name = "onnxruntime", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==1.14.0" },
     { name = "onnxruntime", marker = "sys_platform != 'win32'" },
@@ -803,7 +803,7 @@ wheels = [
 
 [[package]]
 name = "kotonebot"
-version = "0.21.0"
+version = "0.23.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ksaa-res" },
@@ -819,9 +819,9 @@ dependencies = [
     { name = "rapidocr-onnxruntime" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/27/97/3e80debee43b6efa29ae606a013361683bc21f52a0c004fe6828500cc7e1/kotonebot-0.21.0.tar.gz", hash = "sha256:696bb55f7cb611690b4795f6a067caf57c91bffb2757951ccfc87144d2590a91", size = 1682605, upload-time = "2026-10-23T12:55:31.144Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2a/c0/287f8bccdcf60f2b52b2e51ce2219cbcb49eb3ff1505eaa7a8bfe6d35f9a/kotonebot-0.23.0.tar.gz", hash = "sha256:233daf1269f8c37f7fc87c266ec5b795963e33f6815cd6260aa5a06795134632", size = 1651980, upload-time = "2026-12-02T11:26:56.496Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c2/41/a2c3a0982f2a2a1ef276b53629088e9cf64568a8497382a1ad8fbe7b7717/kotonebot-0.21.0-py3-none-any.whl", hash = "sha256:efd26eda73ace401f4bccf785474851e1ca82a7e16ac78f17ae07daa376d6ec3", size = 1757664, upload-time = "2026-10-23T12:55:15.146Z" },
+    { url = "https://files.pythonhosted.org/packages/74/ad/88c5410858f0f6bd29b8561810928a60ed46738775d72e2dd13dfd2583b6/kotonebot-0.23.0-py3-none-any.whl", hash = "sha256:f177415da041a4a424fe5ec1825bcf2a51cb7e776f7535ac9a1606c972a7b76a", size = 1725440, upload-time = "2026-12-02T11:26:55.087Z" },
 ]
 
 [package.optional-dependencies]

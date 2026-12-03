@@ -65,8 +65,8 @@ def run(ctx: click.Context) -> None:
 @click.pass_context
 def invoke(ctx: click.Context, task_ids: tuple[str, ...], raw_kwargs: str | None) -> None:
     """Run one or more tasks explicitly"""
-    from iaa.tasks.registry import TASK_INFOS
-    all_ids = tuple(TASK_INFOS.keys())
+    from iaa.tasks.registry import TASK_CATALOG
+    all_ids = tuple(spec.id for spec in TASK_CATALOG.all())
     unknown = [t for t in task_ids if t not in all_ids]
     if unknown:
         available = ', '.join(all_ids)
@@ -95,13 +95,10 @@ def list_group() -> None:
 @list_group.command('tasks')
 def list_tasks() -> None:
     """List available tasks"""
-    from iaa.tasks.registry import list_task_infos
-    for info in list_task_infos():
-        supports_kwargs = 'yes' if info.supports_kwargs else 'no'
-        click.echo(
-            f'{info.task_id:<16} | {info.display_name:<8} | {info.kind:<7} | '
-            f'kwargs: {supports_kwargs}'
-        )
+    from iaa.tasks.registry import TASK_CATALOG
+    for spec in TASK_CATALOG.all():
+        kind = 'manual' if spec.manual else 'regular'
+        click.echo(f'{spec.id:<16} | {spec.name:<8} | {kind:<7}')
 
 
 @list_group.command('configs')

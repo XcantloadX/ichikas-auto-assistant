@@ -1,18 +1,33 @@
-import time
+"""iaa 运行编排：把设备、进度与横切服务映射为 runner 钩子。"""
+
 import logging
 import threading
 import uuid
-from typing import TYPE_CHECKING, Callable, Any
+from dataclasses import replace
+from functools import partial
+from typing import TYPE_CHECKING, Any, Callable
 
+from kotonebot.app import (
+    ErrorRef,
+    RunHandle,
+    RunHooks,
+    RunRequest,
+    RunOutcome,
+    TaskRunner,
+    TaskSpec,
+)
+from kotonebot.backend.context import get_context
 from kotonebot.client.device import Device, Size
 from kotonebot.client.scaler import ProportionalScaler
-from kotonebot.errors import DeviceConnectionError, UserFriendlyError
+from kotonebot.errors import DeviceConnectionError, TaskNotFoundError, UserFriendlyError
+
 from iaa.application.service.device_factory import DeviceFactory
-from iaa.tasks.registry import TASK_INFOS, name_from_id
+from iaa.tasks.registry import TASK_CATALOG
 from iaa.context import init as init_config_context
-from iaa.context import set_task_reporter, reset_task_reporter, hub as progress_hub
-from iaa.i18n import tstr
-from iaa.progress import TaskProgressEvent, TaskReporter
+from iaa.context import hub as progress_hub
+from iaa.context import set_task_reporter, reset_task_reporter
+from iaa.i18n import tstr, translate
+from iaa.progress import TaskReporter
 
 if TYPE_CHECKING:
     from .iaa_service import IaaService
@@ -21,9 +36,17 @@ logger = logging.getLogger(__name__)
 
 
 class SchedulerService:
-    def __init__(self, iaa_service: 'IaaService', on_thread_start: 'Callable[[], None] | None' = None, on_prepare_context: 'Callable[[], None] | None' = None):
+    """持有运行句柄，向 GUI / CLI 暴露运行状态与控制。"""
+
+    def __init__(
+        self,
+        iaa_service: 'IaaService',
+        on_thread_start: 'Callable[[], None] | None' = None,
+        on_prepare_context: 'Callable[[], None] | None' = None,
+    ) -> None:
         self.iaa = iaa_service
         self._thread: threading.Thread | None = None
+        self._handle: RunHandle | None = None
         self.__running: bool = False
         self.__stop_requested: bool = False
         self.is_starting: bool = False
@@ -40,25 +63,31 @@ class SchedulerService:
         """当前正在执行的任务 ID"""
         self.current_task_name: str | None = None
         """当前正在执行的任务名称"""
-        self._flow_controller = None
-        """当前运行线程的 FlowController 直接引用，用于跨线程安全中断。"""
         self._on_thread_start: 'Callable[[], None] | None' = on_thread_start
         """线程启动时的钩子，在任何日志输出之前调用（可在此处设置 ContextVar 等线程级初始化）。"""
         self._on_prepare_context: 'Callable[[], None] | None' = on_prepare_context
         """上下文准备完毕后的钩子（可在此处通过传入回调自定义 ContextVar 初始化逻辑）。"""
         self.device: Device | None = None
         """当前正在执行的任务的设备"""
-        self._device_started: bool = False
-        """设备生命周期是否已启动"""
         self._stop_lifecycle: 'Callable[[], None] | None' = None
         """完成后关闭模拟器的回调，仅本次由 iaa 启动时设置"""
         self._device_factory: DeviceFactory | None = DeviceFactory(iaa_service.config)
         """设备创建入口；GUI 下由 TabManager 按 tab 注入，与 config 绑定。"""
+        self._runner = TaskRunner(lambda: self._create_device())
 
     def _require_device_factory(self) -> DeviceFactory:
+        """返回当前设备工厂，未配置时 fast-fail。"""
         if self._device_factory is None:
             raise RuntimeError('DeviceFactory is not available.')
         return self._device_factory
+
+    def _create_device(self) -> Device:
+        """创建设备并记录生命周期回调。runner 负责 start / stop。"""
+        resolved, device = self._require_device_factory().create_device_for_current_config()
+        self._stop_lifecycle = resolved.stop_callback
+        device.orientation = 'landscape'
+        self.device = device
+        return device
 
     def _sentry_capture_exception(self, exc: Exception, *, task_name: str | None = None) -> None:
         """将异常上报到 Sentry，附加上下文标签、配置和截图。
@@ -118,255 +147,216 @@ class SchedulerService:
     @property
     def running(self) -> bool:
         """调度器是否正在运行。"""
-        return self.__running
+        return self._handle is not None and self._handle.is_running
 
-    # -------------------- Shared runner --------------------
-    def __start_tasks(
+    def _notify(self, outcome: RunOutcome, task_count: int) -> None:
+        """运行结束后的系统通知。"""
+        if task_count == 0 and not outcome.results:
+            return
+        from iaa.notify import NotificationType, send_notification
+        shared_config = self.iaa.config.shared
+        language = shared_config.interface.language
+        if outcome.reason == 'user_request':
+            status = 'interrupted'
+        elif outcome.reason == 'error' and not outcome.results:
+            status = 'crashed'
+        elif outcome.reason == 'error':
+            status = 'failed'
+        else:
+            status = 'success'
+        message_map = {
+            'success': translate(language, 'notice.tasks_completed'),
+            'interrupted': translate(language, 'notice.tasks_interrupted'),
+            'failed': translate(language, 'notice.tasks_failed'),
+            'crashed': translate(language, 'notice.tasks_crashed'),
+        }
+        type_map: dict[str, NotificationType] = {
+            'success': 'success',
+            'interrupted': 'info',
+            'failed': 'error',
+            'crashed': 'error',
+        }
+        send_notification(
+            'iaa',
+            message_map.get(status, translate(language, 'notice.tasks_finished')),
+            shared_config.notify,
+            type=type_map.get(status, 'info'),
+        )
+
+    def _make_hooks(self, tasks: tuple[TaskSpec, ...], run_id: str) -> RunHooks:
+        """把设备之外的横切关注点映射为只读观察者。"""
+        config = self.iaa.config.conf
+        completed = 0
+        reporter: TaskReporter | None = None
+        reporter_token: Any = None
+
+        def _on_thread_start() -> None:
+            if self._on_thread_start is not None:
+                self._on_thread_start()
+
+        def _on_context_ready() -> None:
+            # 设备与 kotonebot Context 已就绪，注入 game-specific 状态。
+            from kotonebot.config import conf
+            from iaa.tasks import R
+            from iaa.tasks.globals import data_download
+
+            conf().loop.loop_callbacks = [data_download]
+            conf().device.default_logic_resolution = Size(1280, 720)
+            conf().device.default_scaler_factory = ProportionalScaler
+            init_config_context(config)
+            R.current_variant.set(config.game.server)
+            if self._on_prepare_context is not None:
+                self._on_prepare_context()
+            self.__running = True
+            self.is_starting = False
+            if not tasks:
+                return
+            if config.developer.screen_recording_enabled:
+                try:
+                    from iaa.application.service.screen_recorder import start_recording
+                    start_recording()
+                except Exception as e:
+                    logger.warning('Failed to start screen recording: %s', e)
+
+        def _on_task_start(spec: TaskSpec) -> None:
+            nonlocal reporter, reporter_token
+            self.current_task_id = spec.id
+            self.current_task_name = spec.name
+            reporter = TaskReporter(
+                hub=progress_hub(),
+                run_id=run_id,
+                task_id=spec.id,
+                task_name=spec.name,
+            )
+            reporter_token = set_task_reporter(reporter)
+            reporter.started(
+                message=tstr('progress.executing'),
+                run_total_tasks=len(tasks),
+                run_completed_tasks=completed,
+            )
+            logger.info('Running task: %s (%s)', spec.id, spec.name)
+
+        def _on_task_finish(result) -> None:
+            nonlocal completed, reporter
+            if reporter is not None:
+                if result.status == 'failed':
+                    text = str(result.error) if result.error is not None else ''
+                    reporter.failed(
+                        ErrorRef('error.literal', {'text': text}),
+                        message=tstr('progress.failed_with_task').format(task=result.task.name),
+                    )
+                    logger.error('Task failed: %s: %s', result.task.id, text)
+                    self._sentry_capture_exception(result.error, task_name=result.task.name)
+                elif result.status == 'interrupted':
+                    reporter.failed(
+                        ErrorRef('error.literal', {'text': 'KeyboardInterrupt'}),
+                        message=tstr('progress.interrupted_with_task').format(task=result.task.name),
+                    )
+                else:
+                    reporter.finished(message=tstr('progress.executed'))
+                    logger.info('Task finished: %s (%s)', result.task.id, result.task.name)
+                reset_task_reporter(reporter_token)
+                reporter = None
+            completed += 1
+            self.current_task_id = None
+            self.current_task_name = None
+
+        def _on_finish(outcome: RunOutcome) -> None:
+            if config.developer.screen_recording_enabled:
+                try:
+                    from iaa.application.service.screen_recorder import stop_recording
+                    stop_recording()
+                except Exception as e:
+                    logger.warning('Failed to stop screen recording: %s', e)
+            if self._stop_lifecycle is not None and config.device.stop_on_finish:
+                try:
+                    logger.info('Stopping lifecycle instance.')
+                    self._stop_lifecycle()
+                except Exception as e:
+                    logger.warning('Failed to stop lifecycle instance: %s', e)
+            self._stop_lifecycle = None
+            self.device = None
+            self.__running = False
+            self._handle = None
+            self._thread = None
+            if self.__stop_requested:
+                self.is_stopping = False
+                self.__stop_requested = False
+            self.is_starting = False
+            ctx = get_context()
+            if ctx is not None:
+                vars_flow = ctx.vars.flow
+                vars_flow.clear_interrupt()
+            if outcome.exception is not None:
+                if isinstance(outcome.exception, DeviceConnectionError):
+                    logger.exception('Device connection failed: %s', outcome.exception)
+                else:
+                    logger.exception('Scheduler runner crashed: %s', outcome.exception)
+                self._sentry_capture_exception(outcome.exception)
+                if self.on_error is not None:
+                    try:
+                        self.on_error(outcome.exception)
+                    except Exception:
+                        logger.exception('Error handler raised an exception')
+            self._notify(outcome, len(tasks))
+            logger.info('Scheduler stopped.')
+
+        return RunHooks(
+            on_thread_start=_on_thread_start,
+            on_context_ready=_on_context_ready,
+            on_task_start=_on_task_start,
+            on_task_finish=_on_task_finish,
+            on_finish=_on_finish,
+        )
+
+    def _start_tasks(
         self,
-        get_tasks: Callable[[], list[tuple[str, Callable[[], None]]]],
+        tasks: tuple[TaskSpec, ...],
         *,
         thread_name: str,
         run_in_thread: bool = True,
     ) -> None:
-        """执行指定任务"""
-        # 已在运行则忽略
-        if self._thread and self._thread.is_alive():
-            logger.warning("Scheduler already running, skip start.")
+        """按 runner 语义执行一次运行。"""
+        if self.running or self.is_starting:
+            logger.warning('Scheduler already running, skip start.')
             return
-
         self.is_starting = True
-
-        def _runner() -> None:
-            # 最先设置线程级 ContextVar（log bridge、tab name 等），确保启动阶段日志也能路由到 GUI
-            if self._on_thread_start is not None:
-                self._on_thread_start()
-            run_id = uuid.uuid4().hex
-            completion_status: str = 'success'
-            try:
-                logger.info("Preparing context...")
-                self.__prepare_context()
-                if self.device is None:
-                    raise RuntimeError(tstr('error.device.not_initialized'))
-                if not self._device_started:
-                    self.device.start()
-                    self._device_started = True
-                logger.info("Scheduler started.")
-                tasks = get_tasks()
-                if not tasks:
-                    logger.info("No tasks to run. Exiting...")
-                    completion_status = 'no_tasks'
-                    return
-                self.__running = True
-                # 启动阶段结束
-                self.is_starting = False
-                if self.iaa.config.conf.developer.screen_recording_enabled:
-                    try:
-                        from iaa.application.service.screen_recorder import start_recording
-                        start_recording()
-                    except Exception as e:
-                        logger.warning('Failed to start screen recording: %s', e)
-                total_tasks = len(tasks)
-                for index, (task_id, func) in enumerate(tasks):
-                    self.current_task_id = task_id
-                    self.current_task_name = name_from_id(task_id)
-                    task_name = self.current_task_name
-                    progress_hub().publish(
-                        TaskProgressEvent(
-                            run_id=run_id,
-                            task_id=task_id,
-                            task_name=task_name,
-                            timestamp=time.time(),
-                            type='task_started',
-                            payload={
-                                'message': tstr('progress.executing'),
-                                'run_total_tasks': total_tasks,
-                                'run_completed_tasks': index,
-                                'run_current_task_index': index + 1,
-                            },
-                        )
-                    )
-                    token = set_task_reporter(
-                        TaskReporter(
-                            hub=progress_hub(),
-                            run_id=run_id,
-                            task_id=task_id,
-                            task_name=task_name,
-                        )
-                    )
-                    try:
-                        logger.info(f"Running task: {task_id} ({task_name})")
-                        func()
-                        logger.info(f"Task finished: {task_id} ({task_name})")
-                        progress_hub().publish(
-                            TaskProgressEvent(
-                                run_id=run_id,
-                                task_id=task_id,
-                                task_name=task_name,
-                                timestamp=time.time(),
-                                type='task_finished',
-                                payload={
-                                    'message': tstr('progress.executed'),
-                                    'percent': 100,
-                                    'run_total_tasks': total_tasks,
-                                    'run_completed_tasks': index + 1,
-                                    'run_current_task_index': index + 1,
-                                },
-                            )
-                        )
-                    except KeyboardInterrupt:
-                        completion_status = 'interrupted'
-                        progress_hub().publish(
-                            TaskProgressEvent(
-                                run_id=run_id,
-                                task_id=task_id,
-                                task_name=task_name,
-                                timestamp=time.time(),
-                                type='task_failed',
-                                payload={
-                                    'message': tstr('progress.interrupted_with_task').format(task=task_name),
-                                    'error': 'KeyboardInterrupt',
-                                    'run_total_tasks': total_tasks,
-                                    'run_completed_tasks': index,
-                                    'run_current_task_index': index + 1,
-                                },
-                            )
-                        )
-                        logger.info("KeyboardInterrupt received. Stopping scheduler.")
-                        break
-                    except Exception as e:  # noqa: BLE001
-                        completion_status = 'failed'
-                        progress_hub().publish(
-                            TaskProgressEvent(
-                                run_id=run_id,
-                                task_id=task_id,
-                                task_name=task_name,
-                                timestamp=time.time(),
-                                type='task_failed',
-                                payload={
-                                    'message': tstr('progress.failed_with_task').format(task=task_name),
-                                    'error': str(e),
-                                    'run_total_tasks': total_tasks,
-                                    'run_completed_tasks': index,
-                                    'run_current_task_index': index + 1,
-                                },
-                            )
-                        )
-                        logger.exception(f"Task '{task_id}' raised an exception: {e}")
-                        self._sentry_capture_exception(e, task_name=task_name)
-                        if self.on_error:
-                            try:
-                                self.on_error(e)
-                            except Exception:
-                                logger.exception("Error handler raised an exception")
-                        if not self.iaa.config.conf.scheduler.continue_on_error:
-                            break
-                    finally:
-                        reset_task_reporter(token)
-                        self.current_task_id = None
-                        self.current_task_name = None
-            except Exception as e:  # noqa: BLE001
-                completion_status = 'crashed'
-                if isinstance(e, DeviceConnectionError):
-                    logger.exception("Device connection failed: %s", e)
-                else:
-                    logger.exception("Scheduler runner crashed: %s", e)
-                self._sentry_capture_exception(e)
-                if self.on_error:
-                    try:
-                        self.on_error(e)
-                    except Exception:
-                        logger.exception("Error handler raised an exception")
-            finally:
-                if self.iaa.config.conf.developer.screen_recording_enabled:
-                    try:
-                        from iaa.application.service.screen_recorder import stop_recording
-                        stop_recording()
-                    except Exception as e:
-                        logger.warning('Failed to stop screen recording: %s', e)
-                if self.device is not None and self._device_started:
-                    try:
-                        self.device.stop()
-                    finally:
-                        self._device_started = False
-                self.device = None
-                if self._stop_lifecycle is not None and self.iaa.config.conf.device.stop_on_finish:
-                    try:
-                        logger.info('Stopping lifecycle instance.')
-                        self._stop_lifecycle()
-                    except Exception as e:
-                        logger.warning('Failed to stop lifecycle instance: %s', e)
-                self._stop_lifecycle = None
-                self._flow_controller = None
-                self._thread = None
-                self.__running = False
-                # 停止阶段结束
-                if self.__stop_requested:
-                    self.is_stopping = False
-                    self.__stop_requested = False
-                from kotonebot.backend.context import vars
-                try:
-                    vars.flow.clear_interrupt()
-                except Exception:
-                    logger.exception("Failed to clear flow interrupt state.")
-                # 若在准备阶段失败，也需要复位启动标记
-                self.is_starting = False
-                logger.info("Scheduler stopped.")
-
-                # 发送通知
-                if completion_status != 'no_tasks':
-                    from iaa.notify import NotificationType, send_notification
-                    from iaa.i18n import translate
-                    shared_config = self.iaa.config.shared
-                    language = shared_config.interface.language
-                    message_map = {
-                        'success': translate(language, 'notice.tasks_completed'),
-                        'interrupted': translate(language, 'notice.tasks_interrupted'),
-                        'failed': translate(language, 'notice.tasks_failed'),
-                        'crashed': translate(language, 'notice.tasks_crashed'),
-                    }
-                    type_map: dict[str, NotificationType] = {
-                        'success': 'success',
-                        'interrupted': 'info',
-                        'failed': 'error',
-                        'crashed': 'error',
-                    }
-                    send_notification(
-                        'iaa',
-                        message_map.get(completion_status, translate(language, 'notice.tasks_finished')),
-                        shared_config.notify,
-                        type=type_map.get(completion_status, 'info'),
-                    )
-
-        if run_in_thread:
-            self._thread = threading.Thread(target=_runner, name=thread_name, daemon=True)
-            self._thread.start()
-        else:
-            _runner()
+        config = self.iaa.config.conf
+        request = RunRequest(
+            tasks=tasks,
+            error_policy='continue' if config.scheduler.continue_on_error else 'stop',
+            hooks=self._make_hooks(tasks, uuid.uuid4().hex),
+        )
+        if not run_in_thread:
+            self._runner.run(request)
+            return
+        handle = self._runner.start(request)
+        if handle.thread is not None:
+            handle.thread.name = thread_name
+        self._handle = handle
+        self._thread = handle.thread
 
     def start_regular(self, run_in_thread: bool = True) -> None:
-        """
-        启动常规任务调度。
-        """
-        def _get() -> list[tuple[str, Callable[[], None]]]:
-            return self._get_enabled_tasks()
-        self.__start_tasks(_get, thread_name="IAA-Scheduler", run_in_thread=run_in_thread)
-    
+        """启动常规任务调度。"""
+        self._start_tasks(
+            self._get_enabled_tasks(),
+            thread_name='IAA-Scheduler',
+            run_in_thread=run_in_thread,
+        )
+
     def stop(self, block: bool = False) -> None:
-        """
-        请求停止任务执行并回收线程。
+        """请求停止任务执行并回收线程。
 
         :param block: 是否阻塞直至线程停止。
         """
-        if not self.__running or self._thread is None:
-            logger.warning("Scheduler not running, skip stop.")
+        if self._handle is None or not self._handle.is_running:
+            logger.warning('Scheduler not running, skip stop.')
             return
         self.__stop_requested = True
         self.is_stopping = True
-        if self._flow_controller is not None:
-            self._flow_controller.request_interrupt()
-        if block:
+        self._handle.interrupt()
+        if block and self._thread is not None:
             self._thread.join()
-        # Note: device.stop() is handled in the finally block of _runner
 
     def run_single(
         self,
@@ -375,31 +365,21 @@ class SchedulerService:
         args: tuple[Any, ...] | None = None,
         kwargs: dict[str, Any] | None = None,
     ) -> None:
-        """运行单个任务。"""
-        if task_id not in TASK_INFOS:
-            raise ValueError(tstr('error.task.unknown_manual').format(task_id=task_id))
-        task_func = TASK_INFOS[task_id].func
-        call_args = args or ()
-        call_kwargs = kwargs or {}
-
-        def _call() -> None:
-            task_func(*call_args, **call_kwargs)
-
-        def _get() -> list[tuple[str, Callable[[], None]]]:
-            return [(task_id, _call)]
-        self.__start_tasks(_get, thread_name="IAA-Scheduler-Manual", run_in_thread=run_in_thread)
+        """运行单个任务。单跑参数通过 partial 固化，不需要额外字段声明。"""
+        try:
+            spec = TASK_CATALOG.get(task_id)
+        except TaskNotFoundError:
+            raise ValueError(tstr('error.task.unknown_manual').format(task_id=task_id)) from None
+        if args or kwargs:
+            spec = replace(spec, func=partial(spec.func, *(args or ()), **(kwargs or {})))
+        self._start_tasks((spec,), thread_name='IAA-Scheduler-Manual', run_in_thread=run_in_thread)
 
     def capture_screenshot(self):
-        """
-        获取当前设备截图。
-
-        优先复用调度器当前持有的设备；若当前未持有设备，则临时创建设备、
-        启动、截图，并在完成后立即清理。
-        """
+        """获取当前设备截图，无运行设备时临时创建并回收。"""
         if self.device is not None:
             return self.device.screenshot()
 
-        logger.info("No active scheduler device. Creating a temporary device for screenshot capture.")
+        logger.info('No active scheduler device. Creating a temporary device for screenshot capture.')
         resolved, device = self._require_device_factory().create_device_for_current_config()
         device.orientation = 'landscape'
         started = False
@@ -412,61 +392,14 @@ class SchedulerService:
                 try:
                     device.stop()
                 except Exception:
-                    logger.exception("Failed to stop temporary screenshot device.")
+                    logger.exception('Failed to stop temporary screenshot device.')
             # 若本次由 factory 启动了 lifecycle 实例，截图后一并回收。
             if resolved.stop_callback is not None:
                 try:
                     resolved.stop_callback()
                 except Exception:
-                    logger.exception("Failed to stop temporary screenshot lifecycle.")
+                    logger.exception('Failed to stop temporary screenshot lifecycle.')
 
-    def __prepare_context(self) -> None:
-        """
-        初始化配置上下文与设备上下文。
-
-        .. NOTE::
-            需要和任务执行在同一个线程中调用。
-        """
-        # 因为导入 kotonebot 开销较大，这里延迟导入
-        from kotonebot.backend.context.context import init_context
-
-        resolved, device = self._require_device_factory().create_device_for_current_config()
-        self._stop_lifecycle = resolved.stop_callback  # 原本在 _maybe_start 里设置
-        device.orientation = 'landscape'
-
-        init_context(target_device=device, force=True)
-        from kotonebot.backend.context.context import get_context
-        _ctx = get_context()
-        if _ctx is not None:
-            self._flow_controller = _ctx.vars.flow
-        if self._on_prepare_context is not None:
-            self._on_prepare_context()
-        self.device = device
-
-        # 初始化框架全局配置
-        from kotonebot.config import conf
-        from iaa.tasks.globals import data_download
-        conf().loop.loop_callbacks = [
-            data_download,
-        ]
-        conf().device.default_logic_resolution = Size(1280, 720)
-        conf().device.default_scaler_factory = ProportionalScaler
-
-        # 初始 contextvars
-        logger.debug("Initializing configuration context...")
-        init_config_context(self.iaa.config.conf)
-        server = self.iaa.config.conf.game.server
-        logger.debug("Setting game server to %s", server)
-        from iaa.tasks import R
-        R.current_variant.set(server)
-
-    def _get_enabled_tasks(self) -> list[tuple[str, Callable[[], None]]]:
-        """根据配置返回启用的任务列表，顺序与 REGULAR_TASKS 保持一致。"""
-        conf = self.iaa.config.conf
-        return [
-            (info.task_id, info.func)
-            for info in TASK_INFOS.values()
-            if info.kind == 'regular'
-            and info.get_enabled is not None
-            and info.get_enabled(conf)
-        ]
+    def _get_enabled_tasks(self) -> tuple[TaskSpec, ...]:
+        """返回当前配置下参与批量执行的有序任务。"""
+        return TASK_CATALOG.resolve(self.iaa.config.conf)

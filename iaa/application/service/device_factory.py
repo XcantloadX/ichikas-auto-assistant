@@ -234,7 +234,7 @@ class DeviceFactory:
         # 必须在 resolve_host 之后：模拟器可能刚由 check_and_start 拉起，设备在线后
         # serial 才有效、才能查包。又必须在创建设备 / 拉起外部 scrcpy 之前，避免游戏
         # 未安装时仍走完整个启动链，最后静默等首帧直到 180 秒超时。
-        self._ensure_game_installed(resolved)
+        # self._ensure_game_installed(resolved)
 
         scrcpy_config = None
         if impl == 'scrcpy':

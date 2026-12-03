@@ -4,8 +4,10 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Property, Signal
 
+from kotonebot.app.progress import ErrorRef, MessageRef
+
 from iaa.context import hub as progress_hub
-from iaa.progress import ProgressHub, TaskProgressEvent, Translatable
+from iaa.progress import ProgressHub, TaskProgressEvent, resolve_ref
 
 from ..models import ProgressState, progress_event_to_state
 
@@ -37,18 +39,14 @@ class ProgressBridge(QObject):
     def on_language_changed(self) -> None:
         self.changed.emit()
 
-    def _resolve(self, value: 'list | Translatable | str') -> str:
+    def _resolve(self, value: 'list[MessageRef] | MessageRef | ErrorRef | str') -> str:
         lang = self._get_language()
         if isinstance(value, list):
-            parts = []
-            for p in value:
-                r = p.resolve(lang) if isinstance(p, Translatable) else p
-                if r:
-                    parts.append(r)
-            return ' > '.join(parts)
-        if isinstance(value, Translatable):
-            return value.resolve(lang)
-        return value
+            return ' > '.join(
+                rendered for ref in value
+                if (rendered := resolve_ref(ref, lang))
+            )
+        return resolve_ref(value, lang)
 
     def _get_status_text(self) -> str:
         return self._resolve(self._state.status_text)
