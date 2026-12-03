@@ -88,7 +88,12 @@ def _select_next():
     结束：主线剧情列表
     """
     # 先等到返回列表页面
-    R.Story.StoryList.ButtonExpandUnit.wait()
+    for _ in Loop():
+        if R.Story.StoryList.ButtonExpandUnit.find():
+            break
+        if R.Story.ButtonGoBack.try_click():
+            pass
+        
     # 再点下一个
     device.click(R.Story.StoryList.PointNext)
     sleep(0.2)
@@ -102,3 +107,4 @@ def farm_story():
         logger.info(f'Farming story, starting {i}/∞.')
         _farm_single()
         logger.info(f'Farming story, finished {i}/∞. Took {time.time() - start_time:.2f}s.')
+        _select_next()
