@@ -14,7 +14,7 @@ authors = [
 ]
 dynamic = ["version"]
 dependencies = [
-    "kotonebot[android]==0.23.0",
+    "kotonebot[android]==0.24.0",
     "grpcio",
     "numpy<2.0",
     "onnxruntime==1.14.0 ; sys_platform == 'win32' or sys_platform == 'linux'",

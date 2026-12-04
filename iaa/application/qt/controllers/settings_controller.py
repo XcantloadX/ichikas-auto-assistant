@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -218,6 +219,19 @@ class SettingsController(QObject):
                 elif text == '':
                     connection['port'] = None
 
+        # QML 文本框写入的是字符串；留空表示恢复为「不限制」。
+        interval = device.get('target_screenshot_interval')
+        if interval is not None and not isinstance(interval, bool) and not isinstance(interval, (int, float)):
+            text = str(interval).strip()
+            if not text:
+                device['target_screenshot_interval'] = None
+            else:
+                try:
+                    device['target_screenshot_interval'] = float(text)
+                except ValueError:
+                    # 无法解析的值保留原样，由 _collect_issues 报错。
+                    logger.warning('Invalid target_screenshot_interval from settings draft: %r', interval)
+
         cm = data.get('tasks', {}).get('cm', {})
         wa = cm.get('watch_ad_wait_sec')
         if not isinstance(wa, bool) and not isinstance(wa, int):
@@ -262,6 +276,13 @@ class SettingsController(QObject):
                 issues.append({'severity': 'error', 'field': 'device.connection.port', 'message': _msg('settings.error.tcp_port_required')})
             elif not text.isdigit():
                 issues.append({'severity': 'error', 'field': 'device.connection.port', 'message': _msg('settings.error.tcp_port_numeric')})
+
+        interval = device.get('target_screenshot_interval')
+        if interval is not None and not isinstance(interval, bool):
+            if not isinstance(interval, (int, float)) or not math.isfinite(interval):
+                issues.append({'severity': 'error', 'field': 'device.target_screenshot_interval', 'message': _msg('settings.error.screenshot_interval_numeric')})
+            elif interval < 0:
+                issues.append({'severity': 'error', 'field': 'device.target_screenshot_interval', 'message': _msg('settings.error.screenshot_interval_negative')})
 
         if lifecycle.get('type') == 'custom':
             start = str(lifecycle.get('start_command') or '').strip()

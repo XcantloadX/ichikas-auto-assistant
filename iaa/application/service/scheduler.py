@@ -325,6 +325,7 @@ class SchedulerService:
         request = RunRequest(
             tasks=tasks,
             error_policy='continue' if config.scheduler.continue_on_error else 'stop',
+            target_screenshot_interval=config.device.target_screenshot_interval,
             hooks=self._make_hooks(tasks, uuid.uuid4().hex),
         )
         if not run_in_thread:

@@ -87,6 +87,8 @@ class DeviceConfig(BaseModel):
     check_game_installed: bool = True
     """启动前校验 ``game.server`` 对应的游戏包是否已安装；使用非官方渠道包时可设为 ``False`` 跳过。"""
     stop_on_finish: bool = False
+    target_screenshot_interval: float | None = None
+    """最小截图间隔，单位为秒。为 None 时不限制截图速度。"""
 
 
 # ── 游戏配置（仅游戏层面） ────────────────────────────────────────────────────

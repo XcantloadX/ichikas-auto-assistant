@@ -528,6 +528,13 @@ PageContainer {
                     content: App.Globals.t("settings.notice.qemu_grpc_resolution_tip")
                     visible: root.lcType === "avd" && root.controlImpl === "qemu_grpc"
                 }
+                FormTextField {
+                    label: App.Globals.t("settings.field.device.target_screenshot_interval")
+                    binder: formB
+                    field: "device.target_screenshot_interval"
+                    placeholder: "0.5"
+                    help: App.Globals.t("settings.help.target_screenshot_interval")
+                }
             }
 
             // ── 演出设置 ────────────────────────────────────────────────

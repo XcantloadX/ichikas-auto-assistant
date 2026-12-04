@@ -1098,6 +1098,10 @@ _TRANSLATIONS: dict[str, TStr] = {
         zh_CN='控制方式',
         en_US='Control',
     ),
+    'settings.field.device.target_screenshot_interval': TStr(
+        zh_CN='最小截图间隔（秒）',
+        en_US='Minimum screenshot interval (s)',
+    ),
     'settings.field.device.scrcpy_virtual_display': TStr(
         zh_CN='使用虚拟显示器',
         en_US='Use virtual display',
@@ -1189,6 +1193,10 @@ _TRANSLATIONS: dict[str, TStr] = {
     'settings.help.control_impl': TStr(
         zh_CN='推荐使用 <b>自动</b>（将按设备能力自动选择截图与输入方式）。<br><b>Nemu IPC</b> 仅适用于 MuMu 模拟器；<b>QEMU gRPC</b> 仅适用于 AVD（直接读取模拟器帧缓冲，速度最快）；<b>Scrcpy</b> 适用于其他模拟器与物理机，且画面页预览必须使用它。',
         en_US='<b>Auto</b> is recommended (it picks the screenshot and input method based on device capabilities).<br><b>Nemu IPC</b> works only with MuMu. <b>QEMU gRPC</b> works only with AVD (reads the emulator framebuffer directly, fastest). <b>Scrcpy</b> works with other emulators and physical devices, and is required for the screen preview page.',
+    ),
+    'settings.help.target_screenshot_interval': TStr(
+        zh_CN='限制两次截图之间的最小间隔，可间接降低脚本运行速度与设备负载。留空表示不限制。',
+        en_US='Limits the minimum interval between screenshots, which indirectly slows down the script and reduces device load. Leave blank for no limit.',
     ),
     'settings.help.screen_recording': TStr(
         zh_CN='脚本启动时自动录屏，结束时自动结束。输出到 dumps/screen_records/ 目录。',
@@ -1389,6 +1397,14 @@ _TRANSLATIONS: dict[str, TStr] = {
     'settings.error.tcp_port_numeric': TStr(
         zh_CN='端口必须是数字',
         en_US='Port must be numeric',
+    ),
+    'settings.error.screenshot_interval_numeric': TStr(
+        zh_CN='最小截图间隔必须是数字',
+        en_US='Minimum screenshot interval must be numeric',
+    ),
+    'settings.error.screenshot_interval_negative': TStr(
+        zh_CN='最小截图间隔不能为负数',
+        en_US='Minimum screenshot interval must not be negative',
     ),
     'settings.error.start_command_required': TStr(
         zh_CN='启动命令不能为空',
