@@ -6,14 +6,14 @@ default:
 
 setup:
     uv sync --group dev
-    uv run ./tools/make_resources.py
+    python ./tools/make_resources.py
 
 res:
-    uv run ./tools/make_resources.py
+    python ./tools/make_resources.py
 
 wheel:
     uv run python -c "import pathlib, shutil; [shutil.rmtree(p) for p in pathlib.Path('iaa').rglob('__pycache__')]"
-    uv run ./tools/make_resources.py -p
+    python ./tools/make_resources.py -p
     uv build --wheel
 
 # 编译启动器 exe：dist/iaa.exe（GUI）+ dist/iaa-cli.exe（CLI）
