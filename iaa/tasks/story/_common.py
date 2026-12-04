@@ -23,11 +23,11 @@ def enter_story(*, is_wl: bool = False):
             # 位于剧情画面
             logger.info('Now at story.')
             break
-        elif R.Story.CheckboxContinuousReading.q(threshold=0.98).find():
+        elif R.Story.CheckboxContinuousReadingText.exists() and (chk := R.Story.CheckboxContinuousReading.q(checked=False).find()):
             # threshold 0.98 是因为更低会命中未选中状态
             # TODO: 需要一个更好的区别方式
             # 勾选连续阅读
-            device.click()
+            device.click(chk)
             logger.debug('Clicked continuous reading checkbox.')
             sleep(0.4)
         elif R.Story.ButtonWithoutVoice.try_click():

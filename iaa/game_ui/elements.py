@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Literal
 from typing_extensions import override
 
+import cv2
 import numpy as np
 from cv2.typing import MatLike
 from kotonebot.primitives import Rect
@@ -33,6 +34,30 @@ def hist_peak(image: MatLike, bin_count: int) -> int:
     peak_bin_index = np.argmax(hist)
 
     return int(peak_bin_index)
+
+def checkbox_checked_state(img: MatLike | None) -> bool | None:
+    """
+    根据颜色直方图判断 PJSK 复选框是否勾选。
+
+    截图为 BGR。勾选态的粉色对勾属于高饱和度像素，其绿色通道在 5 箱直方图中
+    集中于第 2 箱（约 102-153）；未勾选态只有近白背景，没有足够的高饱和度像素。
+
+    :return: True - 已勾选，False - 未勾选，None - 输入无效或颜色分布异常
+    """
+    if img is None or img.size == 0 or img.ndim != 3 or img.shape[2] < 3:
+        return None
+
+    hsv = cv2.cvtColor(img[:, :, :3], cv2.COLOR_BGR2HSV)
+    colored_mask = hsv[:, :, 1] >= 50
+    if np.count_nonzero(colored_mask) < 10:
+        return False
+
+    green_peak = hist_peak(img[:, :, 1][colored_mask], bin_count=5)
+    if green_peak == 2:
+        return True
+
+    logger.warning(f"Unexpected histogram peak {green_peak} for checkbox")
+    return None
 
 class PjskButtonGameObject(GameObject):
     def __init__(self) -> None:
@@ -105,6 +130,70 @@ class PjskButtonPrefab(TemplateMatchPrefab[PjskButtonGameObject]):
                 threshold=threshold,
                 enabled=enabled
             )
+
+        return BoundPrefab(cls, actual_query)
+
+class PjskCheckboxGameObject(GameObject):
+    checked: bool | None = None
+
+@dataclass(frozen=True, slots=True)
+class PjskCheckboxQuery(FindQuery[PjskCheckboxGameObject]):
+    checked: bool | None = None
+
+class PjskCheckboxPrefab(Prefab[PjskCheckboxGameObject]):
+    """PJSK 复选框，位置固定，通过粉色对勾的颜色直方图判断选中状态。"""
+    rect: Rect
+    Query = PjskCheckboxQuery
+
+    class _Editor(EditorMetadata):
+        name = 'PJSK 复选框'
+        shortcut = 'c'
+        primary_prop = 'rect'
+        icon = 'form'
+        props = {
+            'rect': RectProp(label='复选框位置', description='在编辑器中框选对勾图标所在的位置')
+        }
+
+    @override
+    @classmethod
+    def _find_impl(cls, query: PjskCheckboxQuery) -> PjskCheckboxGameObject | None:
+        # 复选框位置固定，不需要寻找，也不能寻找
+        from kotonebot.backend.context import vars
+        img = vars.screenshot_data
+        if img is None:
+            return None
+
+        x1, y1, x2, y2 = cls.rect.xyxy
+        checked = checkbox_checked_state(img[y1:y2, x1:x2])
+        if query.checked is not None and query.checked != checked:
+            return None
+
+        obj = PjskCheckboxGameObject()
+        obj.rect = cls.rect
+        obj.prefab = cls
+        obj.checked = checked
+        if query.predicate is not None and not query.predicate(obj):
+            return None
+        return obj
+
+    @override
+    @classmethod
+    def _find_all_impl(cls, query: PjskCheckboxQuery) -> list[PjskCheckboxGameObject]:
+        obj = cls._find_impl(query)
+        return [obj] if obj is not None else []
+
+    @classmethod
+    def q(
+        cls,
+        query: PjskCheckboxQuery | None = None,
+        *,
+        checked: bool | None = None,
+    ) -> BoundPrefab[PjskCheckboxGameObject, PjskCheckboxQuery]:
+        actual_query: PjskCheckboxQuery
+        if query is not None:
+            actual_query = query
+        else:
+            actual_query = PjskCheckboxQuery(checked=checked)
 
         return BoundPrefab(cls, actual_query)
 

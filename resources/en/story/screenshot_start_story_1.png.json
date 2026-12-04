@@ -8,24 +8,24 @@
       "props": {
         "template": {
           "kind": "image",
-          "x1": 418.00886486486485,
-          "y1": 450.00366663164556,
-          "x2": 888.9868108108108,
-          "y2": 501
+          "x1": 429.1957764931605,
+          "y1": 460.6276396917745,
+          "x2": 461.0354980720394,
+          "y2": 489.20249486187595
         }
-      },
-      "displayName": "Automatically view the next episode."
+      }
     },
     "abbfd906-7b6d-4d5c-81ef-52a7d1cf460e": {
       "type": "prefab",
       "name": "Story.ButtonWithoutVoice",
+      "displayName": "No Voice",
       "variant": "en",
-      "props": {},
-      "displayName": "No Voice"
+      "props": {}
     },
     "052adf6d-e689-44ff-8fb0-f0d1f7239548": {
       "type": "prefab",
       "name": "Story.TextVoiceDataDownload",
+      "displayName": "Download voice files and view story?",
       "variant": "en",
       "props": {
         "template": {
@@ -35,8 +35,13 @@
           "x2": 842.0235675675675,
           "y2": 205
         }
-      },
-      "displayName": "Download voice files and view story?"
+      }
+    },
+    "91b876cd-943e-411c-b5c6-4208fa0bec6b": {
+      "type": "prefab",
+      "name": "Story.CheckboxContinuousReadingText",
+      "variant": "en",
+      "props": {}
     }
   }
 }

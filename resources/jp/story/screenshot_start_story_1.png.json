@@ -3,15 +3,15 @@
   "definitions": {
     "20b8f830-f77e-4b94-934e-9e8e6a7b120a": {
       "type": "prefab",
-      "prefab_id": "TemplateMatchPrefab",
+      "prefab_id": "PjskCheckboxPrefab",
       "name": "Story.CheckboxContinuousReading",
       "props": {
-        "template": {
-          "kind": "image",
-          "x1": 459,
-          "y1": 442,
-          "x2": 828,
-          "y2": 501
+        "rect": {
+          "kind": "rect",
+          "x1": 478.24856101483385,
+          "y1": 460.00671836871544,
+          "x2": 510.08828259371273,
+          "y2": 488.5815735388169
         }
       },
       "displayName": "次のスト一リーを連続で読む",
@@ -55,6 +55,26 @@
         }
       },
       "displayName": "ボイステータをブウニロートしてストーリーを読みますか？",
+      "variant_policy": {
+        "tw": "require",
+        "cn": "require",
+        "en": "require"
+      }
+    },
+    "91b876cd-943e-411c-b5c6-4208fa0bec6b": {
+      "type": "prefab",
+      "prefab_id": "TemplateMatchPrefab",
+      "name": "Story.CheckboxContinuousReadingText",
+      "props": {
+        "template": {
+          "kind": "image",
+          "x1": 529.3646795114591,
+          "y1": 458.0460661529579,
+          "x2": 826.7859932567944,
+          "y2": 493.4385815673297
+        },
+        "fixed": true
+      },
       "variant_policy": {
         "tw": "require",
         "cn": "require",

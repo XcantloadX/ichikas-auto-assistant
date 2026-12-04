@@ -18,6 +18,12 @@
       "name": "Story.TextVoiceDataDownload",
       "variant": "cn",
       "props": {}
+    },
+    "91b876cd-943e-411c-b5c6-4208fa0bec6b": {
+      "type": "prefab",
+      "name": "Story.CheckboxContinuousReadingText",
+      "variant": "cn",
+      "props": {}
     }
   }
 }
