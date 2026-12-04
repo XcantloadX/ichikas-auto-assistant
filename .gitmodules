@@ -1,3 +1,6 @@
 [submodule "bootstrap/LmmPyLauncher"]
 	path = bootstrap/LmmPyLauncher
 	url = https://github.com/kotonebot/LmmPyLauncher
+[submodule "vendor/kotonebot"]
+	path = vendor/kotonebot
+	url = https://github.com/XcantloadX/kotonebot.git

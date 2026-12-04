@@ -1,0 +1,15 @@
+grpcio
+numpy<2.0
+onnxruntime==1.14.0 ; sys_platform == 'win32' or sys_platform == 'linux'
+onnxruntime ; sys_platform != 'win32'
+psutil
+PySide6~=6.11.0
+pydantic
+pynput
+requests
+sentry-sdk
+thefuzz>=0.22.1
+plyer>=2.1.0
+click
+opencv-python==4.10.0.84 ; sys_platform == 'win32'
+av==14.2.0 ; sys_platform == 'win32'
