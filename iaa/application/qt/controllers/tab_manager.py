@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING, Callable
 
 from PySide6.QtCore import QObject, Property, Signal, Slot, QMetaObject, Qt, Q_ARG
 
-from iaa.config.manager import ConfigValidationError
+from kotonebot.app.profile import ProfileStore
+
+from iaa.config.base import IaaConfig
+from iaa.config.errors import ProfileValidationError
+from iaa.config.repair import reset_invalid_fields
+from iaa.config.shared import IaaSharedSettings
 
 if TYPE_CHECKING:
     from iaa.application.service.tab_session import TabSession
@@ -68,10 +73,14 @@ class TabManager(QObject):
     def __init__(
         self,
         parent: QObject | None = None,
+        store: ProfileStore[IaaConfig, IaaSharedSettings] | None = None,
         *,
         get_language: 'Callable[[], str] | None' = None,
     ) -> None:
         super().__init__(parent)
+        if store is None:
+            raise ValueError('TabManager requires a config store.')
+        self._store = store
         # GUI 语言来源（注入 i18nController.language 的 getter），供 ProgressBridge 等使用
         self._get_language = get_language
         self._tabs: list[_TabEntry] = []
@@ -91,7 +100,7 @@ class TabManager(QObject):
         from iaa.application.service.device_factory import DeviceFactory
         from iaa.application.service.external_scrcpy import ExternalScrcpyManager
 
-        bundle = TabSession(config_name)
+        bundle = TabSession(config_name, self._store)
         # per-tab factory 与 scrcpy 进程管理器，与 config 绑定，避免跨 tab 状态污染。
         external_scrcpy = ExternalScrcpyManager(bundle.iaa.config)
         device_factory = DeviceFactory(bundle.iaa.config, external_scrcpy=external_scrcpy)
@@ -124,22 +133,20 @@ class TabManager(QObject):
         if not self._tabs:
             return
         try:
-            from iaa.config import manager
-            shared = manager.read_shared()
+            shared = self._store.read_shared()
             shared.profiles.open_tabs = [t.config_name for t in self._tabs]
             active = self._active_entry()
             shared.profiles.last_used = active.config_name if active is not None else None
-            manager.write_shared(shared)
+            self._store.write_shared(shared)
         except Exception:
             logger.exception('Failed to save tab list')
 
     def _restore_tabs(self) -> None:
         try:
-            from iaa.config import manager
-            shared = manager.read_shared()
+            shared = self._store.read_shared()
             names = shared.profiles.open_tabs or []
             last_used = shared.profiles.last_used
-            available = set(manager.list())
+            available = set(self._store.list())
 
             # 过滤掉已被删除的配置
             names = [n for n in names if n in available]
@@ -149,7 +156,7 @@ class TabManager(QObject):
                     # 初次启动，没有任何配置文件，保持 tab 列表为空
                     return
                 # 兜底：用 last_used 或第一个可用配置
-                fallback = last_used if last_used in available else manager.list()[0]
+                fallback = last_used if last_used in available else self._store.list()[0]
                 names = [fallback]
 
             for name in names:
@@ -157,7 +164,7 @@ class TabManager(QObject):
                     entry = self._create_entry(name)
                     self._wire_entry_signals(entry)
                     self._tabs.append(entry)
-                except ConfigValidationError as e:
+                except ProfileValidationError as e:
                     logger.warning('Config validation failed for tab %s: %s', name, e)
                     fields_json = json.dumps(e.invalid_fields, ensure_ascii=False)
                     # 延迟 emit：等 Qt 事件循环启动后再弹对话框
@@ -178,8 +185,7 @@ class TabManager(QObject):
             # 最终兜底
             if not self._tabs:
                 try:
-                    from iaa.config import manager
-                    names = manager.list()
+                    names = self._store.list()
                     name = names[0] if names else 'default'
                     entry = self._create_entry(name)
                     self._wire_entry_signals(entry)
@@ -234,7 +240,7 @@ class TabManager(QObject):
             self._save_tabs()
             self.tabsChanged.emit()
             self.activeTabChanged.emit()
-        except ConfigValidationError as e:
+        except ProfileValidationError as e:
             logger.warning('Config validation failed for tab %s: %s', config_name, e)
             fields_json = json.dumps(e.invalid_fields, ensure_ascii=False)
             self.configValidationFailed.emit(config_name, fields_json, e.error_details)
@@ -305,10 +311,9 @@ class TabManager(QObject):
     @Slot(str, str)
     def resetAndOpenTab(self, config_name: str, invalid_fields_json: str) -> None:
         """重置指定字段为默认值后重新打开 tab。由 QML 在用户确认后调用。"""
-        from iaa.config import manager
         invalid_fields = json.loads(invalid_fields_json)
         try:
-            manager.fallback_invalid_fields(config_name, invalid_fields)
+            reset_invalid_fields(self._store, config_name, invalid_fields)
         except Exception:
             logger.exception('Failed to reset invalid fields for %s', config_name)
             self.tabOpenFailed.emit('重置配置失败，请手动检查配置文件')
@@ -435,8 +440,7 @@ class TabManager(QObject):
     def allConfigsJson(self) -> str:
         """返回所有配置（含未打开的），带 tabIndex（-1 表示未打开）和 isActive。"""
         try:
-            from iaa.config import manager
-            all_names = manager.list()
+            all_names = self._store.list()
             open_map = {t.config_name: i for i, t in enumerate(self._tabs)}
             return json.dumps([
                 {
@@ -460,8 +464,7 @@ class TabManager(QObject):
     def availableConfigsJson(self) -> str:
         """返回未在任何 tab 中打开的配置列表。"""
         try:
-            from iaa.config import manager
-            all_configs = manager.list()
+            all_configs = self._store.list()
             open_names = {t.config_name for t in self._tabs}
             available = [n for n in all_configs if n not in open_names]
             return json.dumps(available, ensure_ascii=False)
@@ -504,8 +507,7 @@ class TabManager(QObject):
     def createProfile(self, name: str) -> bool:
         """无需活跃标签页即可创建新配置并打开对应 tab，供无配置时的初始创建使用。"""
         try:
-            from iaa.config import manager
-            manager.create(name, exist='ok')
+            self._store.create(name, exist='ok')
             self.openTab(name)
             self.activeProfilesChanged.emit()
             self.operationSucceeded.emit(f'已创建配置: {name}')

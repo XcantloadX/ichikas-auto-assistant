@@ -1,7 +1,11 @@
-import json
 import logging
 
-from .migration import MigrationStep, MigrationContext, MigrationMessage
+from kotonebot.app.profile import (
+    MigrationChain,
+    MigrationContext,
+    MigrationMessage,
+    MigrationStep,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -14,11 +18,9 @@ class ProfileV1ToV2(MigrationStep):
 
     def check_needed(self, ctx: MigrationContext) -> bool:
         # 遍历所有配置文件，检查版本号
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 version = data.get('version', 1)
                 if version < 2:  # 目标版本是 2
                     return True
@@ -27,18 +29,14 @@ class ProfileV1ToV2(MigrationStep):
         return False
 
     def apply(self, ctx: MigrationContext) -> None:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                content = file.read_text(encoding='utf-8')
-                data = json.loads(content)
+                data = ctx.read(file)
                 version = data.get('version', 1)
 
                 if version >= 2:
                     continue
 
-                changed = False
                 game = data.get('game', {})
                 emulator = game.get('emulator')
                 emulator_data = game.get('emulator_data', {})
@@ -46,7 +44,6 @@ class ProfileV1ToV2(MigrationStep):
                 if emulator == 'physical_android':
                     if 'adb_serial' in emulator_data:
                         emulator_data['device_serial'] = emulator_data.pop('adb_serial')
-                        changed = True
 
                 elif emulator == 'custom':
                     # 迁移 emulator_path -> start_command
@@ -59,15 +56,13 @@ class ProfileV1ToV2(MigrationStep):
                             emulator_data['start_command'] = f'"{path}" {args}'.strip()
                         else:
                             emulator_data['start_command'] = args.strip()
-                        changed = True
                     elif 'emulator_args' in emulator_data:
                         # 只有 args 的情况
                         emulator_data['start_command'] = emulator_data.pop('emulator_args').strip()
-                        changed = True
 
                 # 升级版本号
                 data['version'] = 2
-                file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
+                ctx.write(file, data)
 
                 ctx.messages.append(MigrationMessage(
                     text="自定义模拟器配置升级",
@@ -91,19 +86,19 @@ class SharedV1ToV2(MigrationStep):
     """
 
     def check_needed(self, ctx: MigrationContext) -> bool:
-        shared_file = ctx.config_dir / '_shared.json'
+        shared_file = ctx.shared
         if not shared_file.exists():
             return False
         try:
-            data = json.loads(shared_file.read_text(encoding='utf-8'))
+            data = ctx.read(shared_file)
             return data.get('version', 1) < 2
         except Exception:
             return False
 
     def apply(self, ctx: MigrationContext) -> None:
-        shared_file = ctx.config_dir / '_shared.json'
+        shared_file = ctx.shared
         try:
-            data = json.loads(shared_file.read_text(encoding='utf-8'))
+            data = ctx.read(shared_file)
             if data.get('version', 1) >= 2:
                 return
 
@@ -122,7 +117,7 @@ class SharedV1ToV2(MigrationStep):
             data['notify'] = notify
             data['version'] = 2
 
-            shared_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
+            ctx.write(shared_file, data)
             ctx.messages.append(MigrationMessage(
                 text="推送通知配置结构升级",
                 old_version="1",
@@ -151,11 +146,9 @@ class ProfileV2ToV3(MigrationStep):
     """
 
     def check_needed(self, ctx: MigrationContext) -> bool:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 if data.get('version', 1) < 3:
                     return True
             except Exception:
@@ -163,11 +156,9 @@ class ProfileV2ToV3(MigrationStep):
         return False
 
     def apply(self, ctx: MigrationContext) -> None:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 if data.get('version', 1) >= 3:
                     continue
 
@@ -236,7 +227,7 @@ class ProfileV2ToV3(MigrationStep):
                 data['game'] = game
                 data['version'] = 3
 
-                file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
+                ctx.write(file, data)
                 ctx.messages.append(MigrationMessage(
                     text="设备配置结构升级（device.*）",
                     old_version="26.05 (v2)",
@@ -264,11 +255,9 @@ class ProfileV3ToV4(MigrationStep):
     """
 
     def check_needed(self, ctx: MigrationContext) -> bool:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 if data.get('version', 1) < 4:
                     return True
             except Exception:
@@ -276,11 +265,9 @@ class ProfileV3ToV4(MigrationStep):
         return False
 
     def apply(self, ctx: MigrationContext) -> None:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 if data.get('version', 1) >= 4:
                     continue
 
@@ -320,7 +307,7 @@ class ProfileV3ToV4(MigrationStep):
                 data['developer'] = dev
 
                 data['version'] = 4
-                file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
+                ctx.write(file, data)
                 ctx.messages.append(MigrationMessage(
                     text="任务配置结构升级（tasks.*）",
                     old_version="26.05b2 (v3)",
@@ -340,11 +327,9 @@ class ProfileV4ToV5(MigrationStep):
     """
 
     def check_needed(self, ctx: MigrationContext) -> bool:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 if data.get('version', 1) < 5:
                     return True
             except Exception:
@@ -352,11 +337,9 @@ class ProfileV4ToV5(MigrationStep):
         return False
 
     def apply(self, ctx: MigrationContext) -> None:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 if data.get('version', 1) >= 5:
                     continue
 
@@ -366,7 +349,7 @@ class ProfileV4ToV5(MigrationStep):
                     data['device'] = device
 
                 data['version'] = 5
-                file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
+                ctx.write(file, data)
                 ctx.messages.append(MigrationMessage(
                     text="移除分辨率 auto 选项",
                     old_version="26.06 (v4)",
@@ -395,11 +378,9 @@ class ProfileV5ToV6(MigrationStep):
     _MUMU_LIFECYCLES = ('mumu', 'mumu_v5')
 
     def check_needed(self, ctx: MigrationContext) -> bool:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 if data.get('version', 1) < 6:
                     return True
             except Exception:
@@ -407,11 +388,9 @@ class ProfileV5ToV6(MigrationStep):
         return False
 
     def apply(self, ctx: MigrationContext) -> None:
-        for file in ctx.config_dir.glob('*.json'):
-            if file.stem == '_shared':
-                continue
+        for file in ctx.profiles:
             try:
-                data = json.loads(file.read_text(encoding='utf-8'))
+                data = ctx.read(file)
                 if data.get('version', 1) >= 6:
                     continue
 
@@ -429,7 +408,7 @@ class ProfileV5ToV6(MigrationStep):
                     data['device'] = device
 
                 data['version'] = 6
-                file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
+                ctx.write(file, data)
                 ctx.messages.append(MigrationMessage(
                     text="移除 ADB / UIAutomator2 控制方式，改用「自动」",
                     old_version="26.09 (v5)",
@@ -441,3 +420,17 @@ class ProfileV5ToV6(MigrationStep):
                     level='warning'
                 ))
                 logger.exception(f"Error migrating config {file.name}")
+
+
+migration_chain = MigrationChain(steps=[
+    SharedV1ToV2(),
+    ProfileV1ToV2(),
+    ProfileV2ToV3(),
+    ProfileV3ToV4(),
+    ProfileV4ToV5(),
+    ProfileV5ToV6(),
+])
+"""配置迁移链，档案与共享偏好共用一个链。
+
+档案步骤的数量应与 :data:`iaa.config.base.CONFIG_VERSION_CODE` 减一相等。
+"""

@@ -7,38 +7,28 @@ from asyncio import CancelledError
 
 from kotonebot.errors import UserFriendlyError
 
+from kotonebot.app.profile import ProfileStore
+
 from iaa import __VERSION__
-from iaa.config import manager
+from iaa.config.base import IaaConfig
+from iaa.config.shared import IaaSharedSettings
 
 logger = logging.getLogger(__name__)
 
 SENTRY_DSN = 'http://efb1a54675734ab18ae8e6732d31dac0@bugsink.1ichika.de/2'
 
 
-def _root_dir() -> str:
-    if not os.path.basename(sys.executable).startswith('python'):
-        return os.path.dirname(sys.executable)
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-
-
-def _load_shared():
-    manager.config_path = os.path.join(_root_dir(), 'conf')
-    return manager.read_shared()
-
-
 def is_dev() -> bool:
     return os.path.basename(sys.executable).startswith('python')
 
 
-def is_enabled() -> bool:
-    shared = _load_shared()
-    return bool(shared.telemetry.sentry)
+def is_enabled(store: ProfileStore[IaaConfig, IaaSharedSettings]) -> bool:
+    return bool(store.read_shared().telemetry.sentry)
 
 
-def is_pending() -> bool:
+def is_pending(store: ProfileStore[IaaConfig, IaaSharedSettings]) -> bool:
     """是否尚有未设置的匿名上报配置项（总开关 sentry、截图上传 upload_screenshot 或统计数据收集 statics 为 None）。"""
-    shared = _load_shared()
-    telemetry_cfg = shared.telemetry
+    telemetry_cfg = store.read_shared().telemetry
     return (
         telemetry_cfg.sentry is None
         or telemetry_cfg.upload_screenshot is None
@@ -46,34 +36,38 @@ def is_pending() -> bool:
     )
 
 
-def set_enabled(value: bool) -> None:
+def set_enabled(store: ProfileStore[IaaConfig, IaaSharedSettings], value: bool) -> None:
     """持久化匿名上报总开关的启用状态到 _shared.json。"""
-    shared = _load_shared()
+    shared = store.read_shared()
     shared.telemetry.sentry = value
-    manager.write_shared(shared)
+    store.write_shared(shared)
 
 
-def set_consent(sentry: bool, upload_screenshot: bool, statics: bool) -> None:
+def set_consent(
+    store: ProfileStore[IaaConfig, IaaSharedSettings],
+    sentry: bool,
+    upload_screenshot: bool,
+    statics: bool,
+) -> None:
     """同时持久化匿名上报总开关、截图上传开关与统计数据收集开关到 _shared.json。"""
-    shared = _load_shared()
+    shared = store.read_shared()
     shared.telemetry.sentry = bool(sentry)
     shared.telemetry.upload_screenshot = bool(upload_screenshot)
     shared.telemetry.statics = bool(statics)
-    manager.write_shared(shared)
+    store.write_shared(shared)
 
 
-def setup() -> None:
+def setup(store: ProfileStore[IaaConfig, IaaSharedSettings]) -> None:
     if is_dev():
         logger.info('Development mode detected, telemetry disabled.')
         return
 
-    shared = _load_shared()
-    if not shared.telemetry.sentry:
+    if not store.read_shared().telemetry.sentry:
         logger.info('Telemetry disabled or pending consent.')
         return
 
     # 延迟导入避免与 telemetry_screenshot（反向依赖 is_enabled/is_dev）形成循环。
-    from iaa.telemetry_screenshot import screenshot_before_send  # noqa: PLC0415
+    from iaa.telemetry_screenshot import make_screenshot_hook  # noqa: PLC0415
 
     import sentry_sdk
 
@@ -87,7 +81,7 @@ def setup() -> None:
         send_client_reports=False,
         auto_session_tracking=False,
         ignore_errors=[KeyboardInterrupt, CancelledError, UserFriendlyError],
-        before_send=screenshot_before_send,
+        before_send=make_screenshot_hook(store),
     )
     _attach_global_tags()
     logger.info('Telemetry initialized.')

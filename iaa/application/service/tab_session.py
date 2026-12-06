@@ -1,5 +1,9 @@
 # iaa/application/service/tab_session.py
 
+from kotonebot.app.profile import ProfileStore
+
+from iaa.config.base import IaaConfig
+from iaa.config.shared import IaaSharedSettings
 from iaa.progress import ProgressHub
 from .iaa_service import IaaService
 
@@ -12,7 +16,11 @@ class TabSession:
     多个 TabSession 可以并发运行，彼此通过 ContextVar 隔离。
     """
 
-    def __init__(self, config_name: str) -> None:
+    def __init__(
+        self,
+        config_name: str,
+        store: ProfileStore[IaaConfig, IaaSharedSettings],
+    ) -> None:
         self.config_name = config_name
         self.progress_hub = ProgressHub()
 
@@ -26,7 +34,7 @@ class TabSession:
             set_tab_log_bridge(self.log_bridge)
             set_tab_name(config_name)
 
-        self.iaa = IaaService(config_name=config_name, scheduler_thread_start_hook=_thread_start)
+        self.iaa = IaaService(store, config_name=config_name, scheduler_thread_start_hook=_thread_start)
 
     @property
     def scheduler(self):

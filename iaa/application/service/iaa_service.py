@@ -8,6 +8,12 @@ from datetime import datetime
 from typing import Callable
 import cv2
 
+from kotonebot.app.profile import ProfileStore
+
+from iaa.config.base import IaaConfig
+from iaa.config.paths import conf_root
+from iaa.config.shared import IaaSharedSettings
+
 from .config_service import ConfigService
 from .assets_service import AssetsService
 from .scheduler import SchedulerService
@@ -18,6 +24,7 @@ class IaaService:
 
     def __init__(
         self,
+        store: ProfileStore[IaaConfig, IaaSharedSettings],
         config_name: str | None = None,
         scheduler_thread_start_hook: Callable[[], None] | None = None,
         scheduler_context_hook: Callable[[], None] | None = None,
@@ -25,7 +32,7 @@ class IaaService:
         # 首先配置日志
         self.__configure_logging()
 
-        self.config = ConfigService(config_name=config_name)
+        self.config = ConfigService(store, config_name=config_name)
         self.assets = AssetsService()
         self.scheduler = SchedulerService(
             self,
@@ -99,7 +106,7 @@ class IaaService:
         返回生成的临时 zip 文件的绝对路径。
         """
         logs_dir = os.path.abspath('./logs')
-        conf_dir = os.path.abspath('./conf')
+        conf_dir = str(conf_root())
 
         timestamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
         filename = f"iaa_report_{timestamp}.zip"

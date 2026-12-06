@@ -125,18 +125,16 @@ class SchedulerService:
 
             # 附加共享配置
             try:
-                from iaa.config import manager as config_manager  # noqa: PLC0415
-                shared = config_manager.read_shared()
+                shared = self.iaa.config.shared
                 scope.set_extra('shared_config', shared.model_dump_json())
             except Exception:
                 logger.warning('Failed to attach shared config to Sentry report.', exc_info=True)
 
             # 上传截图（仅在用户同意截图上传时）
             try:
-                from iaa.config import manager as config_manager  # noqa: PLC0415
-                if config_manager.read_shared().telemetry.upload_screenshot is True:
+                if self.iaa.config.shared.telemetry.upload_screenshot is True:
                     from iaa.telemetry_screenshot import upload_report_screenshot
-                    screenshot_id = upload_report_screenshot()
+                    screenshot_id = upload_report_screenshot(self.iaa.config.store)
                     if screenshot_id:
                         scope.set_tag('screenshot_id', screenshot_id)
             except Exception:
@@ -196,13 +194,13 @@ class SchedulerService:
 
         def _on_context_ready() -> None:
             # 设备与 kotonebot Context 已就绪，注入 game-specific 状态。
-            from kotonebot.config import conf
+            from kotonebot.runtime import runtime_config
             from iaa.tasks import R
             from iaa.tasks.globals import data_download
 
-            conf().loop.loop_callbacks = [data_download]
-            conf().device.default_logic_resolution = Size(1280, 720)
-            conf().device.default_scaler_factory = ProportionalScaler
+            runtime_config().loop.loop_callbacks = [data_download]
+            runtime_config().device.default_logic_resolution = Size(1280, 720)
+            runtime_config().device.default_scaler_factory = ProportionalScaler
             init_config_context(config)
             R.current_variant.set(config.game.server)
             if self._on_prepare_context is not None:

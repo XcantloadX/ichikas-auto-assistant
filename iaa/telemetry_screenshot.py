@@ -17,10 +17,14 @@ import logging
 import threading
 import time
 from collections import deque
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Callable, cast
 
 import requests
 
+from kotonebot.app.profile import ProfileStore
+
+from iaa.config.base import IaaConfig
+from iaa.config.shared import IaaSharedSettings
 from iaa.telemetry import is_dev, is_enabled
 
 if TYPE_CHECKING:
@@ -54,33 +58,44 @@ def _allow_upload() -> bool:
         return True
 
 
-def screenshot_before_send(event: 'Event', hint: 'Hint') -> 'Event | None':
-    """Sentry before_send 钩子：为 error 级别的纯日志事件附加截图上传。
+def make_screenshot_hook(
+    store: ProfileStore[IaaConfig, IaaSharedSettings],
+) -> 'Callable[[Event, Hint], Event | None]':
+    """构造 Sentry before_send 钩子，并把配置 store 绑定进去。
 
-    异常事件（event 含 ``exception``）已由 scheduler 同步上传，此处仅覆盖
-    LoggingIntegration 上报的 error/critical/fatal 日志事件。任何失败都只
-    降级日志，不改动事件本身。
-
-    :param event: Sentry 事件字典（scope tag 已合并）。
-    :param hint: Sentry 事件附带元数据（此处未使用）。
-    :return: 原事件（可能已追加 ``tags.screenshot_id``）；本实现从不返回 None。
+    :param store: 配置 store。
+    :return: 可直接传给 ``sentry_sdk.init(before_send=...)`` 的钩子。
     """
-    data: dict = cast(dict, event)
 
-    # 异常事件由 scheduler 处理截图上传，避免重复。
-    if data.get('exception'):
-        return event
-    # 仅处理 error 级及以上的日志事件。
-    if data.get('level') not in ('error', 'critical', 'fatal'):
+    def screenshot_before_send(event: 'Event', hint: 'Hint') -> 'Event | None':
+        """为 error 级别的纯日志事件附加截图上传。
+
+        异常事件（event 含 ``exception``）已由 scheduler 同步上传，此处仅覆盖
+        LoggingIntegration 上报的 error/critical/fatal 日志事件。任何失败都只
+        降级日志，不改动事件本身。
+
+        :param event: Sentry 事件字典（scope tag 已合并）。
+        :param hint: Sentry 事件附带元数据（此处未使用）。
+        :return: 原事件（可能已追加 ``tags.screenshot_id``）；本实现从不返回 None。
+        """
+        data: dict = cast(dict, event)
+
+        # 异常事件由 scheduler 处理截图上传，避免重复。
+        if data.get('exception'):
+            return event
+        # 仅处理 error 级及以上的日志事件。
+        if data.get('level') not in ('error', 'critical', 'fatal'):
+            return event
+
+        try:
+            screenshot_id = upload_report_screenshot(store)
+            if screenshot_id:
+                data.setdefault('tags', {})['screenshot_id'] = screenshot_id
+        except Exception:
+            logger.warning('Failed to attach screenshot for log error event.', exc_info=True)
         return event
 
-    try:
-        screenshot_id = upload_report_screenshot()
-        if screenshot_id:
-            data.setdefault('tags', {})['screenshot_id'] = screenshot_id
-    except Exception:
-        logger.warning('Failed to attach screenshot for log error event.', exc_info=True)
-    return event
+    return screenshot_before_send
 
 
 def _resolve_report_screenshot() -> tuple[object | None, str]:
@@ -92,7 +107,6 @@ def _resolve_report_screenshot() -> tuple[object | None, str]:
     """
     # 优先复用调度器持有的设备截图（如有）。
     try:
-        from iaa.context import conf as get_conf  # noqa: PLC0415
         from kotonebot.backend.context import ContextStackVars  # noqa: PLC0415
         stack = ContextStackVars.current()
         if stack is not None and stack._screenshot is not None:
@@ -108,7 +122,9 @@ def _resolve_report_screenshot() -> tuple[object | None, str]:
     return None, ''
 
 
-def upload_report_screenshot() -> str | None:
+def upload_report_screenshot(
+    store: ProfileStore[IaaConfig, IaaSharedSettings],
+) -> str | None:
     """错误上报时上传截图：优先复用上次截图数据，无数据时现场截图。
 
     上传成功后返回带来源前缀（``[last]``/``[now]``）的截图 ID，用于
@@ -120,19 +136,22 @@ def upload_report_screenshot() -> str | None:
     image_bgr, prefix = _resolve_report_screenshot()
     if image_bgr is None:
         return None
-    upload_id = upload_screenshot(image_bgr)
+    upload_id = upload_screenshot(image_bgr, store)
     if upload_id:
         return f'[{prefix}]{upload_id}'
     return None
 
 
-def upload_screenshot(image_bgr) -> str | None:
+def upload_screenshot(
+    image_bgr,
+    store: ProfileStore[IaaConfig, IaaSharedSettings],
+) -> str | None:
     """上传截图到图片上传服务，成功后返回分配的 UUID。
 
     :param image_bgr: OpenCV BGR 格式截图数组（cv2.imencode 可直接编码）。
     :return: 上传成功返回服务端分配的 UUID；遥测未启用/服务不可达/超限时返回 None。
     """
-    if is_dev() or not is_enabled():
+    if is_dev() or not is_enabled(store):
         return None
     if not _allow_upload():
         logger.debug('Screenshot upload rate limit reached, skipping.')

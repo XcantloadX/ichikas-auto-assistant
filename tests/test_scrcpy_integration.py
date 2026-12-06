@@ -71,7 +71,7 @@ class ScrcpyIntegrationTests(unittest.TestCase):
             patch('iaa.application.service.device_factory.CustomEmulatorInstance', return_value=mock_host),
             patch.object(scheduler._device_factory._external_scrcpy, 'ensure_ready', return_value=14),
             patch('iaa.application.service.scheduler.init_config_context'),
-            patch('kotonebot.config.conf', return_value=fake_kotone_conf),
+            patch('kotonebot.runtime.runtime_config', return_value=fake_kotone_conf),
             patch(
                 'kotonebot.client.host.adb_common.CommonAdbCreateDeviceMixin.create_device',
                 return_value=fake_device,
@@ -122,7 +122,7 @@ class ScrcpyIntegrationTests(unittest.TestCase):
             patch.object(scheduler, '_create_device', fake_create_device),
             patch.object(scheduler, '_get_enabled_tasks', return_value=()),
             patch('iaa.application.service.scheduler.init_config_context'),
-            patch('kotonebot.config.conf', return_value=fake_kotone_conf),
+            patch('kotonebot.runtime.runtime_config', return_value=fake_kotone_conf),
         ):
             scheduler.start_regular(run_in_thread=False)
 

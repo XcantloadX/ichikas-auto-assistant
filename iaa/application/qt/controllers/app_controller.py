@@ -5,7 +5,10 @@ import platform
 from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
 from PySide6.QtGui import QDesktopServices
 
-from iaa.config import manager as config_manager
+from kotonebot.app.profile import ProfileStore
+
+from iaa.config.base import IaaConfig
+from iaa.config.shared import IaaSharedSettings
 from iaa.application.service.iaa_service import IaaService
 from iaa.application.service.help_service import HelpService
 from iaa.i18n import translate
@@ -33,21 +36,27 @@ class AppController(QObject):
     pathWarningRequired = Signal(str)  # 路径问题警告
     windowTitleChanged = Signal()
 
-    def __init__(self, log_bridge: LogBridge) -> None:
+    def __init__(
+        self,
+        log_bridge: LogBridge,
+        store: ProfileStore[IaaConfig, IaaSharedSettings],
+    ) -> None:
         super().__init__(None)
         self.logBridge = log_bridge
+        self._store = store
 
         # i18n：集中管理 GUI 语言，语言变化时通知需要刷新的组件。
-        self.i18nController = I18nController(config_manager.read_shared().interface.language, self)
+        self.i18nController = I18nController(self._store.read_shared().interface.language, self)
 
         self.tabManager = TabManager(
             self,
+            store,
             get_language=lambda: self.i18nController.language,
         )
         self.progressBridge = ProgressBridge(lambda: self.i18nController.language, self)
         self.i18nController.languageChanged.connect(self.progressBridge.on_language_changed)
 
-        self.preferencesController = PreferencesController(self)
+        self.preferencesController = PreferencesController(self, store)
         self.helpService = HelpService()
         self.helpController = HelpController(
             self.helpService,
@@ -62,7 +71,7 @@ class AppController(QObject):
         )
 
         self._global_error = ''
-        telemetry_cfg = config_manager.read_shared().telemetry
+        telemetry_cfg = self._store.read_shared().telemetry
         self._sentry_enabled = telemetry_cfg.sentry is True
         self._screenshot_enabled = telemetry_cfg.upload_screenshot is True
         self._statics_enabled = telemetry_cfg.statics is True
@@ -71,7 +80,7 @@ class AppController(QObject):
             or telemetry_cfg.upload_screenshot is None
             or telemetry_cfg.statics is None
         )
-        setup_telemetry()
+        setup_telemetry(store)
 
         # 转发活跃 tab 的操作信号到 AppController
         self.tabManager.operationSucceeded.connect(lambda text: self.notificationRaised.emit('success', text))
@@ -119,7 +128,7 @@ class AppController(QObject):
         return self._statics_enabled
 
     def _get_window_style(self) -> str:
-        style = config_manager.read_shared().interface.window_style
+        style = self._store.read_shared().interface.window_style
         if platform.system() != 'Windows':
             return 'solid'
 
@@ -130,7 +139,7 @@ class AppController(QObject):
         return 'solid'
 
     def _get_startup_page(self) -> str:
-        return config_manager.read_shared().interface.startup_page
+        return self._store.read_shared().interface.startup_page
 
     version = Property(str, _get_version, constant=True)
     windowTitle = Property(str, _get_window_title, notify=windowTitleChanged)
@@ -169,7 +178,7 @@ class AppController(QObject):
         :param statics: True 允许匿名收集统计数据。
         """
         from iaa.telemetry import set_consent  # noqa: PLC0415
-        set_consent(bool(sentry), bool(screenshot), bool(statics))
+        set_consent(self._store, bool(sentry), bool(screenshot), bool(statics))
         self._sentry_enabled = bool(sentry)
         self._screenshot_enabled = bool(screenshot)
         self._statics_enabled = bool(statics)

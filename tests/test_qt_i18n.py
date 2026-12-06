@@ -8,16 +8,16 @@ from unittest.mock import Mock
 from iaa.application.qt.controllers.i18n_controller import I18nController
 from iaa.application.qt.controllers.preferences_controller import PreferencesController
 from iaa.application.qt.controllers.settings_controller import SettingsController
-from iaa.config import manager
 from iaa.config.base import IaaConfig
-from iaa.config.schemas import GameConfig, LiveConfig
-from iaa.config.shared import SharedConfig
+from iaa.config.schemas import GameConfig
+from iaa.config.shared import IaaSharedSettings
+from iaa.config.store import create_store
 
 
-def make_iaa_service(shared: SharedConfig | None = None) -> SimpleNamespace:
+def make_iaa_service(shared: IaaSharedSettings | None = None) -> SimpleNamespace:
     config = SimpleNamespace(
-        conf=IaaConfig(name='test', description='test', game=GameConfig(), live=LiveConfig()),
-        shared=shared or SharedConfig(),
+        conf=IaaConfig(name='test', description='test', game=GameConfig()),
+        shared=shared or IaaSharedSettings(),
         current_config_name='default',
         save=Mock(),
         save_shared=Mock(),
@@ -30,11 +30,6 @@ def make_iaa_service(shared: SharedConfig | None = None) -> SimpleNamespace:
 
 
 class QtI18nTests(unittest.TestCase):
-    def test_shared_config_normalizes_legacy_language_value(self) -> None:
-        shared = SharedConfig.model_validate({'interface': {'language': 'en'}})
-
-        self.assertEqual(shared.interface.language, 'en_US')
-
     def test_i18n_controller_translates_current_language(self) -> None:
         controller = I18nController('zh_CN')
 
@@ -69,37 +64,37 @@ class QtI18nTests(unittest.TestCase):
     def test_preferences_language_field_applies_on_save(self) -> None:
         """语言字段保存后应触发 languageChanged 并写盘（草稿模式）。"""
         with tempfile.TemporaryDirectory() as root:
-            manager.config_path = str(Path(root) / 'conf')
-            manager.write_shared(SharedConfig())
+            store = create_store(Path(root) / 'conf')
+            store.write_shared(IaaSharedSettings())
             changed_languages: list[str] = []
             succeeded: list[str] = []
-            controller = PreferencesController()
+            controller = PreferencesController(None, store)
             controller.languageChanged.connect(changed_languages.append)
             controller.operationSucceeded.connect(succeeded.append)
 
             controller.setField('interface.language', 'en_US')
             self.assertTrue(controller.isDirty())
             # 保存前 shared 不应变化
-            self.assertEqual(manager.read_shared().interface.language, 'auto')
+            self.assertEqual(store.read_shared().interface.language, 'auto')
 
             self.assertTrue(controller.save())
 
             self.assertEqual(changed_languages, ['en_US'])
             self.assertEqual(succeeded, ['Saved'])
-            self.assertEqual(manager.read_shared().interface.language, 'en_US')
+            self.assertEqual(store.read_shared().interface.language, 'en_US')
             self.assertFalse(controller.isDirty())
 
     def test_preferences_color_scheme_field_saves_to_shared(self) -> None:
         with tempfile.TemporaryDirectory() as root:
-            manager.config_path = str(Path(root) / 'conf')
-            manager.write_shared(SharedConfig())
-            controller = PreferencesController()
+            store = create_store(Path(root) / 'conf')
+            store.write_shared(IaaSharedSettings())
+            controller = PreferencesController(None, store)
 
             controller.setField('interface.color_scheme', 'dark')
 
             self.assertTrue(controller.save())
 
-            self.assertEqual(manager.read_shared().interface.color_scheme, 'dark')
+            self.assertEqual(store.read_shared().interface.color_scheme, 'dark')
 
     def test_settings_controller_labels_resolve_for_language(self) -> None:
         """选项标签应按当前 GUI 语言解析为字符串（而非 TStr 对象）。"""

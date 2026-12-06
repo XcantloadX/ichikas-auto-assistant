@@ -1,5 +1,4 @@
 import json
-import os
 from dataclasses import dataclass
 from typing import Callable
 
@@ -20,17 +19,17 @@ def configure(task_configs: dict[str, CliTaskConfig]) -> None:
 
 
 def make_iaa(config: str | None):
-    from iaa.config import manager
+    from iaa.config.store import create_store
+    store = create_store()
     if config is None:
-        manager.config_path = os.path.abspath('./conf')
-        configs = manager.list()
+        configs = store.list()
         if len(configs) > 1:
             names = ', '.join(configs)
             raise click.UsageError(
                 f'Multiple configs found ({names}). Please specify one with -c/--config.'
             )
     from iaa.application.service.iaa_service import IaaService
-    return IaaService(config_name=config)
+    return IaaService(store, config_name=config)
 
 
 @click.group()
@@ -104,16 +103,16 @@ def list_tasks() -> None:
 @list_group.command('configs')
 def list_configs() -> None:
     """List available configs"""
-    from iaa.config import manager
-    manager.config_path = os.path.abspath('./conf')
-    for name in manager.list():
+    from iaa.config.store import create_store
+    for name in create_store().list():
         click.echo(name)
 
 
 def main() -> None:
     import iaa.application.cli.setup  # noqa: F401
+    from iaa.config.store import create_store
     from iaa.telemetry import setup as setup_telemetry
-    setup_telemetry()
+    setup_telemetry(create_store())
     cli()
 
 

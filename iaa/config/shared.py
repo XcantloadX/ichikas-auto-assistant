@@ -1,63 +1,16 @@
-from typing import Annotated, Literal
+"""iaa 的共享偏好模型。"""
 
-from pydantic import BaseModel, Field, field_validator
+from kotonebot.app.profile import SharedSettings
 
-VERSION = 2
-
-
-class TelemetryConfig(BaseModel):
-    sentry: bool | None = None
-    upload_screenshot: bool | None = None
-    statics: bool | None = None
+SHARED_VERSION = 2
+"""共享偏好的当前版本。"""
 
 
-class ProfilesConfig(BaseModel):
-    last_used: str | None = None
-    open_tabs: list[str] = []
+class IaaSharedSettings(SharedSettings):
+    """iaa 的共享偏好。
 
+    公共分节（档案列表、界面、遥测、通知、热键）由 kotonebot 提供，
+    iaa 目前没有额外分节。
+    """
 
-class InterfaceConfig(BaseModel):
-    window_style: str = ''
-    theme_color: str | None = None
-    color_scheme: Literal['auto', 'light', 'dark'] = 'auto'
-    startup_page: Literal['overview', 'last_opened'] = 'last_opened'
-    """启动时显示的页面。"""
-
-    language: Literal['auto', 'zh_CN', 'en_US'] = 'auto'
-    """GUI 界面语言。"""
-
-class CustomPushData(BaseModel):
-    type: Literal['custom'] = 'custom'
-    command: str = ''
-
-
-class DiscordPushData(BaseModel):
-    type: Literal['discord'] = 'discord'
-    webhook_url: str = ''
-
-
-PushData = Annotated[CustomPushData | DiscordPushData, Field(discriminator='type')]
-
-
-class PushConfig(BaseModel):
-    enabled: bool = False
-    data: PushData = Field(default_factory=CustomPushData)
-
-
-class NotifyConfig(BaseModel):
-    system: bool = True
-    push: PushConfig = PushConfig()
-
-
-class HotkeysConfig(BaseModel):
-    start: str | None = None
-    stop: str | None = None
-
-
-class SharedConfig(BaseModel):
-    version: int = VERSION
-    profiles: ProfilesConfig = ProfilesConfig()
-    telemetry: TelemetryConfig = TelemetryConfig()
-    interface: InterfaceConfig = InterfaceConfig()
-    notify: NotifyConfig = NotifyConfig()
-    hotkeys: HotkeysConfig = HotkeysConfig()
+    version: int = SHARED_VERSION

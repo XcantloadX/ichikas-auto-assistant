@@ -4,6 +4,8 @@ import json
 
 from pydantic import BaseModel, ConfigDict
 
+from .paths import conf_root
+
 from iaa.tasks.live.live import SingleLoopPlan, ListLoopPlan
 
 from iaa.tasks.live.auto_live_constants import LAST_PRESET_NAME
@@ -25,7 +27,7 @@ class LivePresetManager:
     
     def __init__(self, preset_dir: Path | None = None):
         if preset_dir is None:
-            preset_dir = Path("conf/live_presets")
+            preset_dir = conf_root() / 'live_presets'
         self.preset_dir = preset_dir
         self.last_auto_file = self.preset_dir / "last_auto.json"
     

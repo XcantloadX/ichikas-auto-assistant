@@ -15,7 +15,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQuickControls2 import QQuickStyle
 
-from iaa.config import manager as config_manager
+from iaa.config.store import create_store
 from iaa.i18n import translate
 from iaa.utils import asset_path
 from .controllers import (
@@ -83,9 +83,10 @@ def main() -> None:
     app = QApplication(sys.argv)
     QQuickStyle.setStyle("FluentWinUI3")
 
-    controller = AppController(log_bridge=log_bridge)
+    store = create_store()
+    controller = AppController(log_bridge=log_bridge, store=store)
 
-    interface = config_manager.read_shared().interface
+    interface = store.read_shared().interface
     apply_color_scheme(app, interface.color_scheme)
 
     profileStoreBackend = ProfileStoreBackend(controller.tabManager, controller)
@@ -124,12 +125,12 @@ def main() -> None:
         _win_event_filter = WindowEventFilter(window, max_hover_bridge, tab_bar_bridge)
         app.installNativeEventFilter(_win_event_filter)
 
-    _startup_iface = config_manager.read_shared().interface
+    _startup_iface = store.read_shared().interface
     _startup_color_scheme = _startup_iface.color_scheme
     _startup_theme_color = _startup_iface.theme_color
 
     def apply_interface_preferences() -> None:
-        interface_conf = config_manager.read_shared().interface
+        interface_conf = store.read_shared().interface
         apply_color_scheme(app, interface_conf.color_scheme)
         apply_theme_color(app, interface_conf.theme_color)
         if sys.platform == 'win32':
@@ -137,7 +138,7 @@ def main() -> None:
         controller.refreshWindowStyle()
 
     def apply_runtime_preferences() -> None:
-        interface_conf = config_manager.read_shared().interface
+        interface_conf = store.read_shared().interface
         if sys.platform == 'win32':
             apply_window_style(hwnd, interface_conf.window_style)
         controller.refreshWindowStyle()

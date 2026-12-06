@@ -4,7 +4,7 @@ from typing import Literal
 
 import requests
 
-from iaa.config.shared import NotifyConfig
+from kotonebot.app.profile import CustomPush, DiscordPush, NotifySettings
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ def _send_discord(webhook_url: str, title: str, message: str, type: Notification
     logger.debug('Discord webhook response: %s', resp.status_code)
 
 
-def send_notification(title: str, message: str, config: NotifyConfig, *, type: NotificationType = 'info') -> None:
+def send_notification(title: str, message: str, config: NotifySettings, *, type: NotificationType = 'info') -> None:
     if config.system:
         try:
             from plyer import notification
@@ -38,9 +38,8 @@ def send_notification(title: str, message: str, config: NotifyConfig, *, type: N
             logger.exception('Failed to send system notification')
 
     if config.push.enabled:
-        from iaa.config.shared import CustomPushData, DiscordPushData
         data = config.push.data
-        if isinstance(data, CustomPushData):
+        if isinstance(data, CustomPush):
             command = data.command
             if not command:
                 logger.warning('Push notification enabled but command is empty')
@@ -50,7 +49,7 @@ def send_notification(title: str, message: str, config: NotifyConfig, *, type: N
                 logger.debug('Push notification command executed: %s', command)
             except Exception:
                 logger.exception('Failed to execute push notification command')
-        elif isinstance(data, DiscordPushData):
+        elif isinstance(data, DiscordPush):
             try:
                 _send_discord(data.webhook_url, title, message, type)
                 logger.debug('Discord notification sent: %s - %s', title, message)
