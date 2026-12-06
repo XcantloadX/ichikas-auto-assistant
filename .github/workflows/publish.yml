@@ -33,10 +33,13 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          # 版本号取自最新 tag，需要完整 tag 列表；启动器源码是 submodule，
-          # 不拉取则 bootstrap/LmmPyLauncher 为空目录
+          # 版本号取自最新 tag，需要完整 tag 列表
           fetch-depth: 0
-          submodules: recursive
+
+      - name: Check out submodules
+        # 只浅拉需要的两个 submodule；fetch-depth: 0 + recursive 会把
+        # vendor/kotonebot 的完整历史也拉下来，checkout 会非常慢
+        run: git submodule update --init --depth 1 bootstrap/LmmPyLauncher vendor/kotonebot
 
       # 版本号唯一来源是最新 git tag：先按 tag 生成 iaa/__meta__.py，
       # pyproject.toml 的 dynamic version 依赖它，uv sync 缺它会直接报
