@@ -17,7 +17,6 @@ from iaa.config.shared import IaaSharedSettings
 from .config_service import ConfigService
 from .assets_service import AssetsService
 from .scheduler import SchedulerService
-from .help_service import HelpService
 
 class IaaService:
     _logging_configured: bool = False
@@ -39,7 +38,6 @@ class IaaService:
             on_thread_start=scheduler_thread_start_hook,
             on_prepare_context=scheduler_context_hook,
         )
-        self.help = HelpService()
         self.config._is_running = lambda: self.scheduler.running
 
     def __configure_logging(self) -> None:

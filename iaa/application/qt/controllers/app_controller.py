@@ -10,7 +10,6 @@ from kotonebot.app.profile import ProfileStore
 from iaa import app_version
 from iaa.config.base import IaaConfig
 from iaa.config.shared import IaaSharedSettings
-from iaa.application.service.help_service import HelpService
 from iaa.i18n import translate
 from iaa.telemetry import setup as setup_telemetry
 
@@ -19,7 +18,6 @@ from .log_bridge import LogBridge
 from .progress_bridge import ProgressBridge
 from .tab_manager import TabManager
 from .preferences_controller import PreferencesController
-from .help_controller import HelpController
 from .global_hotkey_controller import GlobalHotkeyController
 from .i18n_controller import I18nController
 
@@ -57,13 +55,6 @@ class AppController(QObject):
         self.i18nController.languageChanged.connect(self.progressBridge.on_language_changed)
 
         self.preferencesController = PreferencesController(self, store)
-        self.helpService = HelpService()
-        self.helpController = HelpController(
-            self.helpService,
-            lambda: self.i18nController.language,
-            self,
-        )
-        self.i18nController.languageChanged.connect(self.helpController.on_language_changed)
         self.globalHotkeyController = GlobalHotkeyController(
             self.tabManager,
             self.preferencesController,

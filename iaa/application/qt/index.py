@@ -20,7 +20,6 @@ from iaa.i18n import translate
 from iaa.utils import asset_path
 from .controllers import (
     AppController,
-    HelpController,
     PreferencesController,
     ProfileStoreBackend,
 )
@@ -100,7 +99,6 @@ def main() -> None:
     qmlRegisterSingletonType(TabManager,           _URI, *_VER, "TabManager",           lambda _: controller.tabManager)  # type: ignore[arg-type]
     qmlRegisterSingletonType(ProfileStoreBackend,  _URI, *_VER, "ProfileStoreBackend",  lambda _: profileStoreBackend)    # type: ignore[arg-type]
     qmlRegisterSingletonType(PreferencesController,_URI, *_VER, "PreferencesController",lambda _: controller.preferencesController)  # type: ignore[arg-type]
-    qmlRegisterSingletonType(HelpController,       _URI, *_VER, "HelpController",       lambda _: controller.helpController)  # type: ignore[arg-type]
 
     engine = QQmlApplicationEngine()
     # i18n：Globals.qml 通过该 context property 读取当前语言

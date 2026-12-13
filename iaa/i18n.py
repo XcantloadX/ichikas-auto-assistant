@@ -78,10 +78,6 @@ _TRANSLATIONS: dict[str, TStr] = {
         zh_CN='关于',
         en_US='About',
     ),
-    'nav.help': TStr(
-        zh_CN='帮助',
-        en_US='Help',
-    ),
     'nav.overview': TStr(
         zh_CN='总览',
         en_US='Overview',
