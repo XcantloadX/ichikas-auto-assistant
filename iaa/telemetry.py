@@ -9,7 +9,7 @@ from kotonebot.errors import UserFriendlyError
 
 from kotonebot.app.profile import ProfileStore
 
-from iaa import __VERSION__
+from iaa import app_version
 from iaa.config.base import IaaConfig
 from iaa.config.shared import IaaSharedSettings
 
@@ -76,7 +76,7 @@ def setup(store: ProfileStore[IaaConfig, IaaSharedSettings]) -> None:
         send_default_pii=False,
         max_request_body_size='always',
         server_name='iaa',
-        release=__VERSION__,
+        release=app_version(),
         traces_sample_rate=0,
         send_client_reports=False,
         auto_session_tracking=False,

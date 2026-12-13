@@ -31,14 +31,14 @@ dev = [
 [build-system]
 requires = [
     "hatchling",
+    "hatch-vcs",
     "pyproject_hooks",
     "tomli; python_version < '3.11'",
 ]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "iaa/__meta__.py"
-pattern = '__VERSION__ = "(?P<version>[^"]+)"'
+source = "vcs"
 
 [tool.hatch.metadata.hooks.custom]
 path = "hatch_meta.py"

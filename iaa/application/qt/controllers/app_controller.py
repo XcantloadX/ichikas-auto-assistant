@@ -7,9 +7,9 @@ from PySide6.QtGui import QDesktopServices
 
 from kotonebot.app.profile import ProfileStore
 
+from iaa import app_version
 from iaa.config.base import IaaConfig
 from iaa.config.shared import IaaSharedSettings
-from iaa.application.service.iaa_service import IaaService
 from iaa.application.service.help_service import HelpService
 from iaa.i18n import translate
 from iaa.telemetry import setup as setup_telemetry
@@ -99,7 +99,7 @@ class AppController(QObject):
         return text.format(**kwargs) if kwargs else text
 
     def _get_version(self) -> str:
-        return IaaService.app_version()
+        return app_version()
 
     def _get_window_title(self) -> str:
         if platform.system() == 'Darwin':

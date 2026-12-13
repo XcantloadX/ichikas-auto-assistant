@@ -22,3 +22,25 @@
 1. 编写单测前必须把用例设计呈现给用户确认，格式固定：按 A/B/C… 字母分节归类，用例用数字编号（跨节累增，不重置）。每条用例单独成条、不得把多条断言合在一条里，严格三段：`**编号. 名称？** — 期望：… — 用意：…`（名称写成可判定的问句式标题；期望写可验证的结果或异常；用意写该用例守护的约定）。呈现后必须等用户确认，用户确认后才能编写单测。
 2. 任何对于已有单测的增删改，都必须先向用户请示且展示新的单测设计，严禁私自修改。
 3. 如果用户请求的代码修改修改了行为，需要一并修改单测。对于修改已有用例，默认批准修改。对于新增用例，依旧遵循 2，必须请示用户是否修改。
+
+## 发布
+
+两个版本号互不影响，不要混用：
+
+- **iaa 版本**：仓库里最新的 git tag（`v26.12.1` → `26.12.1`），决定 wheel 版本、Release 的 tag 与标题。没有独立维护的版本文件。
+- **launcher 版本**：`bootstrap/LmmPyLauncher/Cargo.toml` 的 `[package] version`，只决定附件名 `launcher.v<ver>.zip`。启动器独立演进，iaa 升版本时它通常不变。
+
+仓库里没有任何版本文件：构建期由 `hatch-vcs` 直接从 git tag 推导 wheel 版本，运行期由 `iaa.app_version()` 读已安装分发包的元数据。因此 `uv sync` 不依赖任何预生成文件，但**发布构建必须停在 tag 上**（HEAD 领先 tag 时构建出的是 `26.11.2.dev5+…` 这类 dev 版本）。
+
+发版步骤：
+
+1. 检查 CHANGELOG.md 是否包含即将发布版本的版本号这一小节。缺这一节不会报错，但 Release 说明会静默少掉「更新说明」，只剩下载说明与提交列表。
+2. 打 tag 并推送：`git tag v<版本> && git push origin v<版本>`，触发 `.github/workflows/publish.yml`（tag push 默认 wheel 发 PyPI + 创建正式 Release，`draft_release` 默认 false）。
+3. 手动触发同一工作流可裁剪目标：`publish_pypi` / `publish_release` / `draft_release` 三个开关；一个都不勾也能从该次 run 的 artifact 拿到 wheel 与 launcher zip。
+
+两条硬约束：
+
+- **版本号只取自最新 tag**。tag 之后还有提交时构建，wheel 会带上 dev 后缀或与版本号错位，且 PyPI 拒绝重传同一版本。发版前确认 HEAD 就是该 tag 指向的提交（工作流里有一步专门拦这个）。
+- **PyPI 与 Release 非原子**：Release 有「已存在则失败」的守卫，PyPI 没有。若一侧成功一侧失败，只能 bump 新 tag 重发，不要重试旧版本。
+
+构建只在 Windows 上可用（wheel 含 Windows 专用二进制，资源生成工具按 Windows 行为编写，launcher 产物是 exe）。本地验证用 `just wheel`（清 `__pycache__` → 生成资源 → `uv build`）、`just launcher`（需 Rust 工具链）、`just build`；release 说明可本地预览：`python tools/release_notes.py body --output body.md`。

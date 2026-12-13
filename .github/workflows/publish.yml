@@ -45,12 +45,24 @@ jobs:
         # vendor/kotonebot 的完整历史也拉下来，checkout 会非常慢
         run: git submodule update --init --depth 1 bootstrap/LmmPyLauncher vendor/kotonebot
 
-      # 版本号唯一来源是最新 git tag：先按 tag 生成 iaa/__meta__.py，
-      # pyproject.toml 的 dynamic version 依赖它，uv sync 缺它会直接报
-      # ModuleNotFoundError: No module named 'iaa'（见 e057998 的教训）。
-      # 该步骤用系统 python 跑（纯 stdlib），不依赖 uv。
-      - name: Write version from tag
-        run: python tools/release_notes.py write-meta
+      # 版本号唯一来源是最新 git tag：wheel 版本由 hatch-vcs 在构建期直接从 tag
+      # 推导，运行期 iaa.app_version() 读已安装包的元数据，仓库里不存在版本文件。
+      # 所以只要这次运行会发布，HEAD 就必须停在发布 tag 上：领先 tag 时构建出的
+      # 是 dev 版本，发到 PyPI 会得到一个既不是本次 tag、也覆盖不到用户的版本。
+      # 只构建不发布（两个开关都不勾）时跳过该限制，方便验证产物。
+      - name: Ensure HEAD is the release tag
+        if: github.event_name == 'push' || inputs.publish_pypi || inputs.publish_release
+        shell: pwsh
+        run: |
+          $tag = @(git describe --tags --exact-match 2>$null) | Select-Object -First 1
+          if (-not $tag) {
+            throw 'HEAD is not at a tag; publishing requires building from a release tag.'
+          }
+          $version = python tools/release_notes.py version
+          if ($tag -ne "v$version") {
+            throw "HEAD is at $tag, but the latest tag version is v$version"
+          }
+          Write-Host "Building release $tag"
 
       - name: Set up Python
         uses: actions/setup-python@v5

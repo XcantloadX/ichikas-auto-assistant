@@ -88,18 +88,6 @@ class IaaService:
         logger = logging.getLogger(__name__)
         logger.debug("Logging configured. File: %s", log_file_path)
 
-    @staticmethod
-    def app_version() -> str:
-        """软件版本号。与实例无关，可直接通过 IaaService.app_version() 调用。若获取失败返回 'Unknown'。"""
-        try:
-            from iaa import __VERSION__  # type: ignore
-            if isinstance(__VERSION__, str) and __VERSION__:
-                return __VERSION__
-        except Exception:
-            pass
-        return 'Unknown'
-
-
     def export_report_zip(self) -> str:
         """
         生成报告 zip，包含 {root}/logs 与 {root}/conf。
