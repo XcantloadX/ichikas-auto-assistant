@@ -46,7 +46,7 @@ def cli(ctx: click.Context, debug: bool, config: str | None) -> None:
 @cli.command()
 def gui() -> None:
     """Launch the desktop GUI"""
-    from iaa.application.qt.index import main as qt_main
+    from iaa.application.qt.shell_app import main as qt_main
     qt_main()
 
 

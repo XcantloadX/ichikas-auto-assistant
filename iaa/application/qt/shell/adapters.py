@@ -6,7 +6,7 @@ store，从而保证磁盘格式这一不变式仍由 iaa 掌握。
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from kotonebot.app.ui import (
     AppearanceSource,
@@ -25,17 +25,28 @@ if TYPE_CHECKING:
 
 
 class IaaRunControl(RunControl):
-    """把 :class:`SchedulerService` 投影为外壳的运行控制面。"""
+    """把 :class:`SchedulerService` 投影为外壳的运行控制面。
 
-    def __init__(self, scheduler: 'SchedulerService') -> None:
+    会话在 ``start()`` 里才开始持有调度器，因此这里接受调度器本身，也接受一个
+    返回它的取值函数（会话尚未启动时返回 None，控制面按空闲处理）。
+    """
+
+    def __init__(self, scheduler: 'SchedulerService | Callable[[], SchedulerService | None]') -> None:
         """
-        :param scheduler: iaa 的任务调度服务。
+        :param scheduler: iaa 的任务调度服务，或返回它的取值函数。
         """
-        self._scheduler = scheduler
+        self._scheduler_ref = scheduler
+
+    def _scheduler(self) -> 'SchedulerService | None':
+        """当前调度器；会话未启动时为 None。"""
+        if callable(self._scheduler_ref):
+            return self._scheduler_ref()
+        return self._scheduler_ref
 
     @property
     def is_running(self) -> bool:
-        return bool(self._scheduler.running)
+        scheduler = self._scheduler()
+        return bool(scheduler is not None and scheduler.running)
 
     @property
     def is_paused(self) -> bool:
@@ -44,7 +55,8 @@ class IaaRunControl(RunControl):
 
     @property
     def is_stopping(self) -> bool:
-        return bool(getattr(self._scheduler, 'is_stopping', False))
+        scheduler = self._scheduler()
+        return bool(scheduler is not None and getattr(scheduler, 'is_stopping', False))
 
     @property
     def current_task_name(self) -> str:
@@ -52,13 +64,19 @@ class IaaRunControl(RunControl):
         return ''
 
     def start_all(self) -> None:
-        self._scheduler.start_regular()
+        scheduler = self._scheduler()
+        if scheduler is not None:
+            scheduler.start_regular()
 
     def start_task(self, task_id: str) -> None:
-        self._scheduler.run_single(task_id)
+        scheduler = self._scheduler()
+        if scheduler is not None:
+            scheduler.run_single(task_id)
 
     def stop(self) -> None:
-        self._scheduler.stop()
+        scheduler = self._scheduler()
+        if scheduler is not None:
+            scheduler.stop()
 
     def pause(self) -> None:
         raise NotImplementedError('iaa 的调度器不支持暂停。')
