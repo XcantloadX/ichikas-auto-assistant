@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from iaa.i18n import TStr, tstr
+from kotonebot.app.progress import MessageRef
+
 from iaa.definitions.enums import (
     ChallengeLiveAward,
     GameCharacter,
@@ -11,43 +12,50 @@ from iaa.definitions.enums import (
 )
 from iaa.definitions.consts import ServerName
 
-LIFECYCLE_TYPE_DISPLAY_MAP: dict[str, TStr] = {
-    'mumu_v5': TStr(zh_CN='MuMu 12 (v5)', en_US='MuMu 12 (v5)'),
-    'mumu': TStr(zh_CN='MuMu 12 (v4)', en_US='MuMu 12 (v4)'),
-    'avd': TStr(zh_CN='AVD', en_US='AVD'),
-    'custom': tstr('settings.option.lifecycle.custom'),
-    'none': tstr('settings.option.lifecycle.none'),
-    'playcover': TStr(zh_CN='PlayCover', en_US='PlayCover'),
+
+def _literal(zh: str, en: str) -> MessageRef:
+    """双语字面量标签：不占文案键，渲染时按界面语言取 zh/en。"""
+    return MessageRef('literal', {'zh_CN': zh, 'en_US': en})
+
+
+LIFECYCLE_TYPE_DISPLAY_MAP: dict[str, MessageRef] = {
+    'mumu_v5': _literal('MuMu 12 (v5)', 'MuMu 12 (v5)'),
+    'mumu': _literal('MuMu 12 (v4)', 'MuMu 12 (v4)'),
+    'avd': _literal('AVD', 'AVD'),
+    'custom': MessageRef('settings.option.lifecycle.custom'),
+    'none': MessageRef('settings.option.lifecycle.none'),
+    'playcover': _literal('PlayCover', 'PlayCover'),
 }
 
-CONNECTION_TYPE_DISPLAY_MAP: dict[str, TStr] = {
-    'usb': TStr(zh_CN='USB', en_US='USB'),
-    'tcp': tstr('settings.option.connection.tcp'),
+CONNECTION_TYPE_DISPLAY_MAP: dict[str, MessageRef] = {
+    'usb': _literal('USB', 'USB'),
+    'tcp': MessageRef('settings.option.connection.tcp'),
 }
 
-SERVER_DISPLAY_MAP: dict[ServerName, TStr] = {
-    'jp': tstr('settings.option.server.jp'),
-    'tw': tstr('settings.option.server.tw'),
-    'cn': tstr('settings.option.server.cn'),
-    'en': tstr('settings.option.server.en'),
+SERVER_DISPLAY_MAP: dict[ServerName, MessageRef] = {
+    'jp': MessageRef('settings.option.server.jp'),
+    'tw': MessageRef('settings.option.server.tw'),
+    'cn': MessageRef('settings.option.server.cn'),
+    'en': MessageRef('settings.option.server.en'),
 }
 
-LINK_DISPLAY_MAP: dict[LinkAccountOptions, TStr] = {
-    'no': tstr('settings.option.link.no'),
-    'google': tstr('settings.option.link.google'),
-    'google_play': TStr(zh_CN='Google Play', en_US='Google Play'),
+LINK_DISPLAY_MAP: dict[LinkAccountOptions, MessageRef] = {
+    'no': MessageRef('settings.option.link.no'),
+    'google': MessageRef('settings.option.link.google'),
+    'google_play': _literal('Google Play', 'Google Play'),
 }
 
-CONTROL_IMPL_DISPLAY_MAP: dict[Literal['auto', 'nemu_ipc', 'scrcpy', 'qemu_grpc', 'playcover'], TStr] = {
-    'auto': TStr(zh_CN='自动', en_US='Auto'),
-    'nemu_ipc': TStr(zh_CN='Nemu IPC', en_US='Nemu IPC'),
-    'scrcpy': TStr(zh_CN='Scrcpy', en_US='Scrcpy'),
-    'qemu_grpc': TStr(zh_CN='QEMU gRPC', en_US='QEMU gRPC'),
-    'playcover': TStr(zh_CN='PlayCover', en_US='PlayCover'),
+CONTROL_IMPL_DISPLAY_MAP: dict[
+    Literal['auto', 'nemu_ipc', 'scrcpy', 'qemu_grpc', 'playcover'], MessageRef
+] = {
+    'auto': _literal('自动', 'Auto'),
+    'nemu_ipc': _literal('Nemu IPC', 'Nemu IPC'),
+    'scrcpy': _literal('Scrcpy', 'Scrcpy'),
+    'qemu_grpc': _literal('QEMU gRPC', 'QEMU gRPC'),
+    'playcover': _literal('PlayCover', 'PlayCover'),
 }
 
 DEFAULT_MUMU_INSTANCE_LABEL = '默认'
-
 CHALLENGE_CHARACTER_GROUPS: list[tuple[str, list[GameCharacter]]] = [
     (
         'VIRTUAL SINGER',
@@ -83,10 +91,10 @@ CHALLENGE_CHARACTER_GROUPS: list[tuple[str, list[GameCharacter]]] = [
 ]
 
 
-def _character_label(character: GameCharacter) -> TStr:
-    return TStr(
-        zh_CN=f'{character.last_name_cn}{character.first_name_cn}',
-        en_US=f'{character.first_name_en} {character.last_name_en}'.strip(),
+def _character_label(character: GameCharacter) -> MessageRef:
+    return _literal(
+        f'{character.last_name_cn}{character.first_name_cn}',
+        f'{character.first_name_en} {character.last_name_en}'.strip(),
     )
 
 
@@ -151,9 +159,9 @@ def challenge_awards_for_ui() -> list[dict[str, Any]]:
     return [
         {
             'value': award.value,
-            'label': TStr(
-                zh_CN=_CHALLENGE_AWARD_LABELS_CN.get(award, award.value),
-                en_US=_CHALLENGE_AWARD_LABELS_EN.get(award, award.value),
+            'label': _literal(
+                _CHALLENGE_AWARD_LABELS_CN.get(award, award.value),
+                _CHALLENGE_AWARD_LABELS_EN.get(award, award.value),
             ),
             'image': _CHALLENGE_AWARD_IMAGES.get(award, ''),
         }
@@ -185,14 +193,13 @@ _SHOP_ITEM_LABELS_EN: dict[str, str] = {
 
 
 def shop_items_for_ui() -> list[dict[str, Any]]:
-    """商店道具选项，label 为跟随界面语言的 TStr。"""
+    """商店道具选项，label 为跟随界面语言的 MessageRef。"""
     return [
         {
             'value': item.value,
-            'label': TStr(
-                zh_CN=item.cn,
-                en_US=_SHOP_ITEM_LABELS_EN.get(item.value, item.value),
-            ),
+            'label': _literal(item.cn, _SHOP_ITEM_LABELS_EN.get(item.value, item.value)),
         }
         for item in ShopItem
     ]
+
+

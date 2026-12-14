@@ -1,104 +1,22 @@
-"""给旧页面用的 ``IaaApp`` 单例垫片。
+"""给存量 iaa QML 用的命名垫片。
 
-iaa 的存量页面直接引用 ``IaaApp`` 模块里的 ``AppController`` / ``TabManager``。
-接入外壳后，tab 的增删改切与运行状态都由外壳的 tab 注册表掌握，这两个对象本身
-不再需要——页面重写之前先用垫片把它们接到外壳对象上：
-
-- ``TabManager`` → 外壳 ``TabRegistry`` 加一层 iaa 命名（``openTab`` /
-  ``setActiveTab`` / ``runControllerAt`` 等），语义仍是「打开并激活某个 profile
-  的 tab」。
-- ``AppController`` → 只保留页面实际读到的三个只读属性（版本、资源目录、窗口样式）。
-
-本轮结束时应随页面重写一起删除。
+iaa 的存量页面直接引用 ``IaaApp`` 模块里的 ``TabManager``。接入外壳后，tab 的增删
+改切与运行状态都由外壳的 tab 注册表掌握，这里只把 ``TabRegistry`` 按 iaa 的命名
+习惯投影一层（``openTab`` / ``setActiveTab`` / ``runControllerAt`` 等），语义仍是
+「打开并激活某个 profile 的 tab」。
 """
 
 from __future__ import annotations
 
 import json
-import platform
-import sys
 
 from PySide6.QtCore import QObject, Property, Signal, Slot
 
 from kotonebot.app.ui.qt.tabs import TabRegistry
 
 
-class IaaShellApp(QObject):
-    """``IaaApp.AppController`` 的只读投影。"""
-
-    def __init__(self, version: str, assets_root: str, store, parent: QObject | None = None) -> None:
-        """
-        :param version: 应用版本号。
-        :param assets_root: 资源目录绝对路径。
-        :param store: 配置 store，用于读窗口样式偏好。
-        :param parent: 父对象。
-        """
-        super().__init__(parent)
-        self._version = version
-        self._assets_root = assets_root.replace('\\', '/')
-        self._store = store
-
-    @Property(str, constant=True)
-    def version(self) -> str:
-        return self._version
-
-    @Property(str, constant=True)
-    def assetsRootPath(self) -> str:
-        return self._assets_root
-
-    @Property(str, constant=True)
-    def windowStyle(self) -> str:
-        """窗口背景样式：非 Windows 一律 ``solid``，Windows 上按偏好与版本兜底。"""
-        style = self._store.read_shared().interface.window_style
-        if platform.system() != 'Windows':
-            return 'solid'
-        if style in ('mica', 'acrylic', 'blur', 'solid'):
-            return style
-        if sys.getwindowsversion().build >= 22000:
-            return 'mica'
-        return 'solid'
-
-
-class IaaSchedulePlaceholder(QObject):
-    """空日程表。
-
-    外壳的 ``main.qml`` 无条件实例化日程管理对话框，对话框直接绑定 ``Schedule``
-    这个全局对象；iaa 本轮不接定时调度，清单里也不声明 ``schedule_store``，于是
-    QML 侧会报 ``Schedule is not defined``。这里给一个空实现让对话框能正常绑定，
-    入口本身在 iaa 界面上不存在，等外壳按清单有条件加载对话框后删除。
-    """
-
-    entriesChanged = Signal()
-
-    @Property(list, constant=True)
-    def entries(self) -> list[dict[str, object]]:
-        """日程条目，恒为空。"""
-        return []
-
-    @Property(list, constant=True)
-    def profilesJson(self) -> list[str]:
-        """可供选择的 profile，恒为空。"""
-        return []
-
-    @Slot(str)
-    def addEntry(self, payload: str) -> None:
-        """空实现。"""
-
-    @Slot(str, str)
-    def updateEntry(self, entry_id: str, payload: str) -> None:
-        """空实现。"""
-
-    @Slot(str)
-    def removeEntry(self, entry_id: str) -> None:
-        """空实现。"""
-
-    @Slot(str, bool)
-    def setEntryEnabled(self, entry_id: str, enabled: bool) -> None:
-        """空实现。"""
-
-
 class IaaShellTabManager(QObject):
-    """把外壳 ``TabRegistry`` 按 iaa 的命名习惯投影给旧页面。"""
+    """把外壳 ``TabRegistry`` 按 iaa 的命名习惯投影给存量页面。"""
 
     tabsChanged = Signal()
     activeTabChanged = Signal()

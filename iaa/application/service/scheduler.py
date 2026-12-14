@@ -26,8 +26,8 @@ from iaa.tasks.registry import TASK_CATALOG
 from iaa.context import init as init_config_context
 from iaa.context import hub as progress_hub
 from iaa.context import set_task_reporter, reset_task_reporter
-from iaa.i18n import tstr, translate
-from iaa.progress import TaskReporter
+from iaa.i18n import RESOLVER, normalize_language
+from iaa.progress import MessageRef, TaskReporter
 
 if TYPE_CHECKING:
     from .iaa_service import IaaService
@@ -163,10 +163,10 @@ class SchedulerService:
         else:
             status = 'success'
         message_map = {
-            'success': translate(language, 'notice.tasks_completed'),
-            'interrupted': translate(language, 'notice.tasks_interrupted'),
-            'failed': translate(language, 'notice.tasks_failed'),
-            'crashed': translate(language, 'notice.tasks_crashed'),
+            'success': RESOLVER.resolve('notice.tasks_completed', language=language),
+            'interrupted': RESOLVER.resolve('notice.tasks_interrupted', language=language),
+            'failed': RESOLVER.resolve('notice.tasks_failed', language=language),
+            'crashed': RESOLVER.resolve('notice.tasks_crashed', language=language),
         }
         type_map: dict[str, NotificationType] = {
             'success': 'success',
@@ -176,7 +176,7 @@ class SchedulerService:
         }
         send_notification(
             'iaa',
-            message_map.get(status, translate(language, 'notice.tasks_finished')),
+            message_map.get(status, RESOLVER.resolve('notice.tasks_finished', language=language)),
             shared_config.notify,
             type=type_map.get(status, 'info'),
         )
@@ -228,7 +228,7 @@ class SchedulerService:
             )
             reporter_token = set_task_reporter(reporter)
             reporter.started(
-                message=tstr('progress.executing'),
+                message=MessageRef('progress.executing'),
                 run_total_tasks=len(tasks),
                 run_completed_tasks=completed,
             )
@@ -241,17 +241,17 @@ class SchedulerService:
                     text = str(result.error) if result.error is not None else ''
                     reporter.failed(
                         ErrorRef('error.literal', {'text': text}),
-                        message=tstr('progress.failed_with_task').format(task=result.task.name),
+                        message=MessageRef('progress.failed_with_task', {'task': result.task.name}),
                     )
                     logger.error('Task failed: %s: %s', result.task.id, text)
                     self._sentry_capture_exception(result.error, task_name=result.task.name)
                 elif result.status == 'interrupted':
                     reporter.failed(
                         ErrorRef('error.literal', {'text': 'KeyboardInterrupt'}),
-                        message=tstr('progress.interrupted_with_task').format(task=result.task.name),
+                        message=MessageRef('progress.interrupted_with_task', {'task': result.task.name}),
                     )
                 else:
-                    reporter.finished(message=tstr('progress.executed'))
+                    reporter.finished(message=MessageRef('progress.executed'))
                     logger.info('Task finished: %s (%s)', result.task.id, result.task.name)
                 reset_task_reporter(reporter_token)
                 reporter = None
@@ -368,7 +368,7 @@ class SchedulerService:
         try:
             spec = TASK_CATALOG.get(task_id)
         except TaskNotFoundError:
-            raise ValueError(tstr('error.task.unknown_manual').format(task_id=task_id)) from None
+            raise ValueError(MessageRef('error.task.unknown_manual', {'task_id': task_id})) from None
         if args or kwargs:
             spec = replace(spec, func=partial(spec.func, *(args or ()), **(kwargs or {})))
         self._start_tasks((spec,), thread_name='IAA-Scheduler-Manual', run_in_thread=run_in_thread)

@@ -9,8 +9,10 @@ from typing import TYPE_CHECKING, Any, Callable
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtQml import QJSValue
 
+from kotonebot.app.progress import ErrorRef, MessageRef
+
 from iaa.config.base import IaaConfig
-from iaa.i18n import TStr, translate, translate_error
+from iaa.i18n import RESOLVER, normalize_language
 
 from .config_draft import ConfigDraft
 
@@ -76,8 +78,14 @@ class SettingsController(QObject):
         self.dirtyChanged.emit(False)
 
     def _tr(self, key: str, **kwargs: object) -> str:
-        text = translate(self._language(), key)
-        return text.format(**kwargs) if kwargs else text
+        return RESOLVER.resolve(key, language=normalize_language(self._language()), **kwargs)
+
+    def _error_text(self, error: BaseException) -> str:
+        """渲染异常：结构化引用（``MessageRef`` / ``ErrorRef``）按界面语言解析，其余原样。"""
+        ref = error.args[0] if error.args else None
+        if isinstance(ref, (MessageRef, ErrorRef)):
+            return RESOLVER.resolve_ref(ref, language=normalize_language(self._language()))
+        return str(error)
 
     def _language(self) -> str:
         if self._get_language is not None:
@@ -261,8 +269,7 @@ class SettingsController(QObject):
     def _collect_issues(data: dict[str, Any], language: str) -> list[dict[str, Any]]:
         """收集业务校验问题（归一化后的 dict）。"""
         def _msg(key: str, **kwargs: object) -> str:
-            text = translate(language, key)
-            return text.format(**kwargs) if kwargs else text
+            return RESOLVER.resolve(key, language=normalize_language(language), **kwargs)
 
         issues: list[dict[str, Any]] = []
         device = data.get('device', {})
@@ -304,9 +311,9 @@ class SettingsController(QObject):
     # ── 表单选项数据 ─────────────────────────────────────────────────────────
 
     def _resolve_label(self, value: object) -> object:
-        """把 TStr 标签按当前 GUI 语言解析为字符串，其余原样返回。"""
-        if isinstance(value, TStr):
-            return value.resolve(self._language())
+        """把 ``MessageRef`` 标签按当前 GUI 语言解析为字符串，其余原样返回。"""
+        if isinstance(value, MessageRef):
+            return RESOLVER.resolve_ref(value, language=normalize_language(self._language()))
         return value
 
     def _resolve_label_json_default(self, value: object) -> object:
@@ -407,7 +414,7 @@ class SettingsController(QObject):
 
             host_cls = Mumu12V5Host if emulator_type == 'mumu_v5' else Mumu12Host
             instances = host_cls.list()
-            return [{'value': '', 'label': translate(self._language(), 'settings.option.mumu_instance.default')}] + [
+            return [{'value': '', 'label': RESOLVER.resolve('settings.option.mumu_instance.default', language=normalize_language(self._language()))}] + [
                 {'value': str(inst.id), 'label': f'[{inst.id}] {inst.name}'}
                 for inst in instances
             ]
@@ -417,9 +424,10 @@ class SettingsController(QObject):
             sdk_path = self._draft.get('device.lifecycle.sdk_path')
             host = AvdHost(sdk_path=sdk_path)
             instances = host.list()
-            return [{'value': '', 'label': translate(self._language(), 'settings.option.avd_instance.default')}] + [
+            running_tag = '  [运行中]' if self._language().startswith('zh') else '  [running]'
+            return [{'value': '', 'label': RESOLVER.resolve('settings.option.avd_instance.default', language=normalize_language(self._language()))}] + [
                 {'value': inst._avd_name,
-                 'label': f'{inst._avd_name}{"  [运行中]" if inst.adb_serial else ""}'}
+                 'label': f'{inst._avd_name}{running_tag if inst.adb_serial else ""}'}
                 for inst in instances
             ]
         return []
@@ -445,7 +453,7 @@ class SettingsController(QObject):
             self.operationSucceeded.emit(self._tr('settings.status.profile_switched', name=name))
             return True
         except RuntimeError as e:
-            self.operationFailed.emit(translate_error(self._language(), e))
+            self.operationFailed.emit(self._error_text(e))
             return False
         except Exception as exc:  # noqa: BLE001
             self.operationFailed.emit(self._tr('settings.status.profile_switch_failed', error=exc))
@@ -480,7 +488,7 @@ class SettingsController(QObject):
             self.operationFailed.emit(self._tr('settings.status.profile_missing', name=name))
             return False
         except RuntimeError as e:
-            self.operationFailed.emit(translate_error(self._language(), e))
+            self.operationFailed.emit(self._error_text(e))
             return False
         except Exception as exc:  # noqa: BLE001
             self.operationFailed.emit(self._tr('settings.status.profile_delete_failed', error=exc))
@@ -506,3 +514,6 @@ class SettingsController(QObject):
         except Exception as exc:  # noqa: BLE001
             self.operationFailed.emit(self._tr('settings.status.profile_rename_failed', error=exc))
             return False
+
+
+

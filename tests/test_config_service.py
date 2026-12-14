@@ -8,7 +8,9 @@ from iaa.application.service.config_service import ConfigService
 from iaa.config.base import IaaConfig
 from iaa.config.shared import IaaSharedSettings
 from iaa.config.store import create_store
-from iaa.i18n import TStr
+from kotonebot.app.progress import ErrorRef
+
+from iaa.i18n import RESOLVER
 
 
 class ConfigServiceTests(unittest.TestCase):
@@ -114,9 +116,15 @@ class ConfigServiceTests(unittest.TestCase):
 
         with self.assertRaises(RuntimeError) as ctx:
             service.delete('alpha')
-        self.assertIsInstance(ctx.exception.args[0], TStr)
-        self.assertEqual(ctx.exception.args[0].zh_CN, '至少需要保留一个配置')
+        self.assertIsInstance(ctx.exception.args[0], ErrorRef)
+        self.assertEqual(ctx.exception.args[0].key, 'error.config.keep_one_profile')
+        self.assertEqual(RESOLVER.resolve_ref(ctx.exception.args[0], language='zh_CN'), '至少需要保留一个配置')
+        self.assertEqual(
+            RESOLVER.resolve_ref(ctx.exception.args[0], language='en_US'),
+            'At least one config must remain',
+        )
 
 
 if __name__ == '__main__':
     unittest.main()
+

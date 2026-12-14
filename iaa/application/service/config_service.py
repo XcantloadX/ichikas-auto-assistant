@@ -7,10 +7,11 @@ from pydantic import ValidationError
 
 from kotonebot.app.profile import ProfileStore
 
+from kotonebot.app.progress import ErrorRef
+
 from iaa.config.base import IaaConfig
 from iaa.config.errors import ProfileValidationError, get_invalid_field_names
 from iaa.config.shared import IaaSharedSettings
-from iaa.i18n import tstr
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ class ConfigService:
         :raises RuntimeError: 调度器正在运行时抛出。
         """
         if self._is_running():
-            raise RuntimeError(tstr('error.config.switch_while_running'))
+            raise RuntimeError(ErrorRef('error.config.switch_while_running'))
 
         self._config_name = name
         self.conf = self._load(name, create_if_missing=False)
@@ -175,7 +176,7 @@ class ConfigService:
         """
         configs = self._store.list()
         if len(configs) <= 1:
-            raise RuntimeError(tstr('error.config.keep_one_profile'))
+            raise RuntimeError(ErrorRef('error.config.keep_one_profile'))
 
         is_current = name == self._config_name
         self._store.remove(name, not_exist='raise')
@@ -198,4 +199,5 @@ class ConfigService:
     def save_shared(self) -> None:
         """保存共享偏好。"""
         self._store.write_shared(self.shared)
+
 

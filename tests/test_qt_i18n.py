@@ -97,7 +97,7 @@ class QtI18nTests(unittest.TestCase):
             self.assertEqual(store.read_shared().interface.color_scheme, 'dark')
 
     def test_settings_controller_labels_resolve_for_language(self) -> None:
-        """选项标签应按当前 GUI 语言解析为字符串（而非 TStr 对象）。"""
+        """选项标签应按当前 GUI 语言解析为字符串（而非 MessageRef 对象）。"""
         service = make_iaa_service()
         controller = SettingsController(service)
 

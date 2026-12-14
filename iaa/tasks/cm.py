@@ -9,15 +9,15 @@ from . import R
 from .common import go_home
 from iaa.definitions.consts import package_name
 from iaa.context import conf as get_conf, task_reporter, server
-from iaa.i18n import TStr
+from kotonebot.app.progress import MessageRef
 
 logger = logging.getLogger(__name__)
 
-def _sleep(sec: float, msg: 'Callable[[int], TStr] | None' = None, interval: float = 1):
+def _sleep(sec: float, msg: 'Callable[[int], MessageRef] | None' = None, interval: float = 1):
     """带有任务消息更新的 sleep。
 
     :param sec: 睡眠总时长，单位秒
-    :param msg: 接受剩余秒数并返回 TStr 的函数，defaults to None
+    :param msg: 接受剩余秒数并返回 MessageRef 的函数，defaults to None
     :param interval: 检查间隔，单位秒， defaults to 1
     """
     rp = task_reporter()
@@ -221,7 +221,7 @@ def clear_common_cm():
                 provider_exit_attempts = 0
                 provider_exit_misses = 0
                 ad_load_retries = 0
-                rep.message(TStr(zh_CN='播放广告', en_US='Playing ad'))
+                rep.message(MessageRef('literal', {'zh_CN': '播放广告', 'en_US': 'Playing ad'}))
                 logger.debug('Clicked CM start button.')
                 sleep(1)
                 if current_server == 'en':
@@ -241,7 +241,7 @@ def clear_common_cm():
                 # 广告源加载失败会弹出 Error loading ad. 对话框，点 Retry 直到广告加载成功
                 if R.Cm.ButtonAdLoadErrorRetry.q(threshold=0.7).try_click():
                     ad_load_retries += 1
-                    rep.message(TStr(zh_CN='广告载入失败，正在重试', en_US='Ad failed to load, retrying'))
+                    rep.message(MessageRef('literal', {'zh_CN': '广告载入失败，正在重试', 'en_US': 'Ad failed to load, retrying'}))
                     logger.info('Ad load error dialog. Clicked Retry (retry %s).', ad_load_retries)
                     sleep(1)
                     continue
@@ -250,15 +250,15 @@ def clear_common_cm():
                     sleep(1)
                     continue
             if R.Cm.ButtonPlayCm.q(threshold=0.7).find():
-                rep.message(TStr(zh_CN='等待广告载入', en_US='Waiting for ad to load'))
+                rep.message(MessageRef('literal', {'zh_CN': '等待广告载入', 'en_US': 'Waiting for ad to load'}))
                 logger.debug('Loading ad...')
                 sleep(0.2)
             else:
-                rep.message(TStr(zh_CN='等待广告结束', en_US='Waiting for ad to finish'))
+                rep.message(MessageRef('literal', {'zh_CN': '等待广告结束', 'en_US': 'Waiting for ad to finish'}))
                 logger.info(f'Ad loaded. Wait {wait_sec} sec.')
                 state = 3
         elif state == 3:
-            _sleep(wait_sec, msg=lambda s: TStr(zh_CN=f'等待广告结束，剩余 {s} 秒', en_US=f'Waiting for ad to end, {s}s remaining'))
+            _sleep(wait_sec, msg=lambda s: MessageRef('literal', {'zh_CN': f'等待广告结束，剩余 {s} 秒', 'en_US': f'Waiting for ad to end, {s}s remaining'}))
             logger.debug('Wait ad finished.')
             if current_server == 'en' and _en_ad_started():
                 provider_control = None
@@ -306,7 +306,7 @@ def clear_common_cm():
             elif award_text := _find_reward_text():
                 logger.info('Ad award claimed.')
                 _dismiss_reward_text(award_text)
-                rep.message(TStr(zh_CN='奖励已领取', en_US='Reward claimed'))
+                rep.message(MessageRef('literal', {'zh_CN': '奖励已领取', 'en_US': 'Reward claimed'}))
                 provider_exit_attempts = 0
                 provider_exit_misses = 0
                 state = 1
@@ -358,7 +358,7 @@ def clear_common_cm():
                         _return_from_ad_with_home()
                         provider_exit_misses = 0
                     else:
-                        rep.message(TStr(zh_CN='等待结果', en_US='Waiting for result'))
+                        rep.message(MessageRef('literal', {'zh_CN': '等待结果', 'en_US': 'Waiting for result'}))
                         logger.debug('Waiting for EN provider result...')
             # Applovin 广告特判
             elif current_server != 'en' and R.Cm.Ad1.ButtonClose.try_click():
@@ -378,7 +378,7 @@ def clear_common_cm():
                 sleep(1)
             # 还在加载
             else:
-                rep.message(TStr(zh_CN='等待结果', en_US='Waiting for result'))
+                rep.message(MessageRef('literal', {'zh_CN': '等待结果', 'en_US': 'Waiting for result'}))
                 logger.debug('Waiting for result...')
 
 @task('看广告', screenshot_mode='manual')
@@ -391,9 +391,9 @@ def cm():
         return
     go_home()
     rep = task_reporter()
-    rep.message(TStr(zh_CN='正在前往交叉路口', en_US='Going to Scramble Crossing'))
+    rep.message(MessageRef('literal', {'zh_CN': '正在前往交叉路口', 'en_US': 'Going to Scramble Crossing'}))
     go_intersection()
-    rep.message(TStr(zh_CN='正在打开 CM 界面', en_US='Opening CM screen'))
+    rep.message(MessageRef('literal', {'zh_CN': '正在打开 CM 界面', 'en_US': 'Opening CM screen'}))
     if open_cm():
         clear_common_cm()
     else:

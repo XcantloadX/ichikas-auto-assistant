@@ -1,4 +1,5 @@
 import QtQuick
+import KotonebotUi 1.0
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -101,7 +102,7 @@ ColumnLayout {
                 text: root.recording
                     ? ""
                     : (root.value ? root.toDisplayText(root.value) : "")
-                placeholderText: root.recording ? App.Globals.t("preferences.hotkey.placeholder.recording") : App.Globals.t("preferences.hotkey.placeholder.idle")
+                placeholderText: root.recording ? Tr.t("preferences.hotkey.placeholder.recording") : Tr.t("preferences.hotkey.placeholder.idle")
 
                 onActiveFocusChanged: {
                     if (!activeFocus) {
@@ -146,7 +147,7 @@ ColumnLayout {
             }
 
             Button {
-                text: App.Globals.t("preferences.hotkey.clear")
+                text: Tr.t("preferences.hotkey.clear")
                 enabled: !!root.value && !root.recording
                 onClicked: root.userCommitted(null)
             }

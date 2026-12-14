@@ -10,7 +10,7 @@ from iaa.application.qt.models.auto_live import (
     builtin_auto_presets,
 )
 from iaa.config.live_presets import LivePresetManager
-from iaa.i18n import translate
+from iaa.i18n import RESOLVER
 from iaa.tasks.live.auto_live_constants import AP_KEEP_UNCHANGED, LAST_PRESET_NAME, SONG_KEEP_UNCHANGED
 from iaa.tasks.live.live import ListLoopPlan, SingleLoopPlan
 from iaa.tasks.live.auto_live_core import latency_ms_to_px
@@ -228,11 +228,11 @@ class AutoLivePayloadErrorTests(unittest.TestCase):
         self.assertEqual(str(cm.exception), 'AP 倍率必须在 0 到 10 之间，或为 maximum。')
 
     def test_error_text_resolves_for_ui_language(self) -> None:
-        """控制器渲染路径：translate 取模板、params 格式化。"""
+        """控制器渲染路径：RESOLVER 按语言取模板并代入 params。"""
         with self.assertRaises(AutoLivePayloadError) as cm:
             auto_live_payload_to_plan({'countMode': 'bogus', 'loopMode': 'list'})
-        text = translate('en_US', cm.exception.key)
-        self.assertEqual(text.format(**cm.exception.params), 'Unknown count mode: bogus')
+        text = RESOLVER.resolve(cm.exception.key, language='en_US', **cm.exception.params)
+        self.assertEqual(text, 'Unknown count mode: bogus')
 
 
 class AutoLivePresetMigrationTests(unittest.TestCase):
@@ -280,3 +280,4 @@ class AutoLivePresetMigrationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import KotonebotUi 1.0
 import QtQuick.Controls
 import QtQuick.Layouts
 import ".." as App
@@ -22,7 +23,7 @@ RowLayout {
         id: comboBox
         Layout.fillWidth: true
         enabled: root.enabled && !root.loading
-        model: root.loading ? [{label: App.Globals.t("common.loading"), value: ""}] : (root.options || [])
+        model: root.loading ? [{label: Tr.t("common.loading"), value: ""}] : (root.options || [])
         textRole: "label"
         valueRole: "value"
         currentIndex: root.loading ? 0 : root.currentIndex
@@ -37,7 +38,7 @@ RowLayout {
     }
 
     Button {
-        text: root.loading ? App.Globals.t("settings.action.loading") : App.Globals.t("settings.action.refresh")
+        text: root.loading ? Tr.t("settings.action.loading") : Tr.t("settings.action.refresh")
         enabled: root.enabled && !root.loading
         onClicked: root.refreshTriggered()
     }

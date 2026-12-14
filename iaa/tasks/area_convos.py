@@ -5,8 +5,9 @@ from kotonebot import device, task, sleep
 from . import R
 from ._fragments import scan_area
 from .common import at_home, go_home
+from kotonebot.app.progress import MessageRef
+
 from iaa.context import task_reporter
-from iaa.i18n import TStr
 from .story._common import skip_stories
 
 logger = logging.getLogger(__name__)
@@ -23,9 +24,9 @@ def _clear():
     """
     rep = task_reporter()
     for _ in scan_area(step_scale=0.2):
-        rep.message(TStr(zh_CN='扫描中', en_US='Scanning'))
+        rep.message(MessageRef('literal', {'zh_CN': '扫描中', 'en_US': 'Scanning'}))
         while convo := R.Map.IconNewAreaConvo.q(threshold=0.75).find():
-            rep.message(TStr(zh_CN='阅读剧情', en_US='Reading story'))
+            rep.message(MessageRef('literal', {'zh_CN': '阅读剧情', 'en_US': 'Reading story'}))
             convo.click()
             logger.debug('Clicked unread area conversation at %s.', convo.rect)
             if R.Story.ButtonStoryMenu.try_wait(timeout=30, interval=0.2) is None:

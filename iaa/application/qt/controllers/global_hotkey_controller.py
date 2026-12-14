@@ -6,7 +6,7 @@ from pynput import keyboard
 from PySide6.QtCore import QObject, QMetaObject, Qt
 
 if TYPE_CHECKING:
-    from .tab_manager import TabManager
+    from ..shell.compat import IaaShellTabManager
     from .preferences_controller import PreferencesController
 
 if sys.platform == 'darwin':
@@ -33,7 +33,7 @@ if sys.platform == 'darwin':
 
 
 class GlobalHotkeyController(QObject):
-    def __init__(self, tab_manager: 'TabManager', preferences_controller: 'PreferencesController', parent: QObject | None = None) -> None:
+    def __init__(self, tab_manager: 'IaaShellTabManager', preferences_controller: 'PreferencesController', parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._tab_manager = tab_manager
         self._prefs = preferences_controller

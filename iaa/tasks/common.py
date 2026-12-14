@@ -5,9 +5,10 @@ from kotonebot.backend.core import HintBox
 from kotonebot import device, Loop, action, color
 
 from . import R
+from kotonebot.app.progress import MessageRef
+
 from iaa.context import task_reporter, server
 from iaa.definitions.consts import package_name
-from iaa.i18n import TStr
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +19,7 @@ def at_home() -> bool:
 @action('返回首页', screenshot_mode='manual')
 def go_home(*, check_alive: bool = False, extra_callback: Callable[[], None] | None = None):
     rep = task_reporter()
-    rep.message(TStr(zh_CN='正在返回首页', en_US='Returning home'))
+    rep.message(MessageRef('literal', {'zh_CN': '正在返回首页', 'en_US': 'Returning home'}))
     logger.info('Try to go home.')
     from kotonebot.client.device import AndroidDevice
     for _ in Loop(interval=0.5):

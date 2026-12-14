@@ -3,8 +3,9 @@ from pathlib import Path
 import cv2
 
 from iaa.game_ui.list_view import ListView
+from kotonebot.app.progress import MessageRef
+
 from iaa.context import task_reporter
-from iaa.i18n import tstr
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,7 @@ def _dump_item(
             saved += 1
 
         logger.info('Saved %d icons to %s', saved, output_dir)
-        rep.message(tstr('progress.dump_item_saved').format(count=saved, path=output_dir))
+        rep.message(MessageRef('progress.dump_item_saved', {'count': saved, 'path': str(output_dir)}))
     except Exception as e:
         logger.exception('Failed to save icons: %s', e)
-        rep.message(tstr('progress.dump_item_failed').format(error=e))
+        rep.message(MessageRef('progress.dump_item_failed', {'error': str(e)}))

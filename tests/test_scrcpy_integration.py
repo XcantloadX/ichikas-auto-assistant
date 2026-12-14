@@ -7,6 +7,10 @@ from iaa.application.qt.models.mappings import CONTROL_IMPL_DISPLAY_MAP
 from iaa.application.service.scheduler import SchedulerService
 from iaa.config.base import IaaConfig
 
+from kotonebot.app.progress import MessageRef
+
+from iaa.i18n import RESOLVER
+
 
 def _conf() -> IaaConfig:
     return IaaConfig.model_validate(
@@ -39,8 +43,9 @@ def _conf() -> IaaConfig:
 class ScrcpyIntegrationTests(unittest.TestCase):
     def test_control_impl_maps_include_scrcpy(self):
         label = CONTROL_IMPL_DISPLAY_MAP['scrcpy']
-        self.assertEqual(label.zh_CN, 'Scrcpy')
-        self.assertEqual(label.en_US, 'Scrcpy')
+        self.assertIsInstance(label, MessageRef)
+        self.assertEqual(RESOLVER.resolve_ref(label, language='zh_CN'), 'Scrcpy')
+        self.assertEqual(RESOLVER.resolve_ref(label, language='en_US'), 'Scrcpy')
 
     def test_config_accepts_scrcpy_control_impl(self):
         conf = _conf()
@@ -132,3 +137,4 @@ class ScrcpyIntegrationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

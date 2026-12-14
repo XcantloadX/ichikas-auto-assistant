@@ -10,7 +10,7 @@ from kotonebot.app.profile import ProfileStore
 
 from iaa.config.base import IaaConfig
 from iaa.config.shared import IaaSharedSettings
-from iaa.i18n import translate
+from iaa.i18n import RESOLVER, normalize_language
 
 from .config_draft import ConfigDraft
 from .settings_controller import _normalize_qt_value
@@ -56,8 +56,7 @@ class PreferencesController(QObject):
         draft_language = self._draft.get('interface.language')
         if not draft_language:
             draft_language = self._store.read_shared().interface.language
-        text = translate(draft_language, key)
-        return text.format(**kwargs) if kwargs else text
+        return RESOLVER.resolve(key, language=normalize_language(draft_language), **kwargs)
 
     # ── 表单读写 ─────────────────────────────────────────────────────────────
 

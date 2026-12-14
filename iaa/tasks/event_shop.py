@@ -9,7 +9,8 @@ from kotonebot.backend import image
 from . import R
 from iaa.definitions.enums import ShopItem
 from iaa.context import conf as get_conf, task_reporter, server
-from iaa.i18n import TStr, tstr
+from kotonebot.app.progress import MessageRef
+
 from iaa.game_ui.list_view import ListViewItem
 from iaa.game_ui.side_tabbar import SideTabbar
 
@@ -184,7 +185,7 @@ def _do_single() -> None:
     assert view.scrollable is not None
     view.scrollable.measure_bounds()
 
-    rep.message(TStr(zh_CN='扫描列表', en_US='Scanning list'))
+    rep.message(MessageRef('literal', {'zh_CN': '扫描列表', 'en_US': 'Scanning list'}))
     view.scrollable.to_top()
     remaining = set(targets)
     available_targets: set[ShopItem] = set()
@@ -210,7 +211,7 @@ def _do_single() -> None:
         logger.info("No configured target items found in event shop.")
         return
 
-    with rep.phase(tstr('progress.phase.purchase_items'), total=len(purchasable_targets)) as phase:
+    with rep.phase(MessageRef('progress.phase.purchase_items'), total=len(purchasable_targets)) as phase:
         for target in purchasable_targets:
             phase.step(target.display(server()))
             view.scrollable.to_top()
@@ -239,7 +240,7 @@ def event_shop():
     if len(tabs) == 0:
         logger.warning("No tabs found in sidebar. Continuing without switching tabs.")
         
-    with rep.phase(tstr('progress.phase.event'), total=len(tabs)):
+    with rep.phase(MessageRef('progress.phase.event'), total=len(tabs)):
         for tab in tabs:
             sidebar.switch_to(tab)
             _do_single()

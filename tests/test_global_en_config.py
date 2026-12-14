@@ -3,7 +3,9 @@ import unittest
 from iaa.application.qt.models.mappings import SERVER_DISPLAY_MAP
 from iaa.config.schemas import GameConfig
 from iaa.definitions.consts import bundle_id_by_server, package_by_server
-from iaa.i18n import TStr
+from kotonebot.app.progress import MessageRef
+
+from iaa.i18n import RESOLVER
 
 
 class GlobalEnConfigTests(unittest.TestCase):
@@ -18,8 +20,11 @@ class GlobalEnConfigTests(unittest.TestCase):
 
     def test_global_server_is_exposed_to_settings_options(self) -> None:
         self.assertIn('en', SERVER_DISPLAY_MAP)
-        self.assertIsInstance(SERVER_DISPLAY_MAP['en'], TStr)
+        self.assertIsInstance(SERVER_DISPLAY_MAP['en'], MessageRef)
+        self.assertEqual(SERVER_DISPLAY_MAP['en'].key, 'settings.option.server.en')
+        self.assertEqual(RESOLVER.resolve_ref(SERVER_DISPLAY_MAP['en'], language='en_US'), 'Global / EN')
 
 
 if __name__ == '__main__':
     unittest.main()
+

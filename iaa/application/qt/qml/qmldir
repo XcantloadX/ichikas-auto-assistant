@@ -1,6 +1,2 @@
-singleton IaaTheme IaaTheme.qml
-singleton Globals Globals.qml
-singleton ProfileStore ProfileStore.qml
-singleton Modal Modal.qml
-singleton Notice Notice.qml
-singleton Clipboard Clipboard.qml
+# 第 10 段起，iaa 不再在本目录注册旧的私有 QML 单例；
+# 弹窗、通知、剪贴板与配色统一使用外壳已提供的能力。

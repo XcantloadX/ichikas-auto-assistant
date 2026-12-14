@@ -1,9 +1,7 @@
-"""iaa 的文案覆盖表。
+"""iaa 的界面文案覆盖表（应用侧唯一一份翻译表）。
 
-由 ``tools/export_i18n_overlay.py`` 从 ``iaa.i18n`` 生成，请勿手工编辑：
-改文案改 ``iaa/i18n.py``，再重跑脚本。
-
-形状对齐外壳的 ``TextResolver(defaults, overlay)``：``ZH_CN`` 是默认表，
+本文件是手工维护的唯一文案源：新增或修改文案直接改这里；不再有 iaa 私有翻译表，
+也没有生成脚本。形状对齐外壳的 ``TextResolver(defaults, overlay)``：``ZH_CN`` 是默认表，
 ``EN_US`` 是同键的覆盖表，缺键时回落到默认表。
 """
 
@@ -201,6 +199,8 @@ ZH_CN: dict[str, str] = {
     'auto_live.ap.maximum': '最大值',
     'auto_live.song_name': '歌曲名称',
     'auto_live.song.keep': '保持不变',
+    'auto_live.latency_compensation.label': '延迟补偿（毫秒）',
+    'auto_live.latency_compensation.help': '云游戏时，这里填写云游戏内提示的网络延迟。本地模拟器或真机无需填写。\n0 表示不补偿，上限 2000ms。',
     'auto_live.debug_display': '调试显示（脚本自动）',
     'auto_live.auto_set_unit': '自动编队',
     'preferences.title': '偏好',
@@ -616,6 +616,8 @@ EN_US: dict[str, str] = {
     'auto_live.ap.maximum': 'Maximum',
     'auto_live.song_name': 'Song',
     'auto_live.song.keep': 'Keep current',
+    'auto_live.latency_compensation.label': 'Latency compensation (ms)',
+    'auto_live.latency_compensation.help': 'For cloud gaming, enter the network latency shown in the cloud game. Leave it empty for local emulators or physical devices. 0 means no compensation; the maximum is 2000ms.',
     'auto_live.debug_display': 'Debug display (script auto)',
     'auto_live.auto_set_unit': 'Use Recommended Team',
     'preferences.title': 'Preferences',

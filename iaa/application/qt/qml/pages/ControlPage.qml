@@ -1,16 +1,16 @@
 import QtQuick
+import KotonebotUi 1.0
 import QtQuick.Controls
 import QtQuick.Layouts
-import ".." as App
 import "../components"
+import "../dialogs"
 
 PageContainer {
     id: root
-    title: App.Globals.t("nav.control")
+    title: Tr.t("nav.control")
     property var tasks: []
-    property var autoLiveDialog
     required property var runCtrl
-    required property var progBridge
+    required property var progressCtrl
 
     readonly property bool ctrl_running:    runCtrl ? runCtrl.running    : false
     readonly property bool ctrl_isStarting: runCtrl ? runCtrl.isStarting : false
@@ -31,9 +31,20 @@ PageContainer {
         function onTasksChanged() { root.reloadTasks() }
     }
 
+    // 任务名走文案键，切界面语言后重新取一次。
+    Connections {
+        target: Shell
+        function onLanguageChanged() { root.reloadTasks() }
+    }
+
+    AutoLiveDialog {
+        id: autoLiveDialog
+        runCtrl: root.runCtrl
+    }
+
     Dialog {
         id: mainStoryDialog
-        title: App.Globals.t("control.main_story_confirm.title")
+        title: Tr.t("control.main_story_confirm.title")
         modal: true
         standardButtons: Dialog.NoButton
         width: 420
@@ -43,13 +54,13 @@ PageContainer {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: App.Globals.t("control.main_story_confirm.content")
+                text: Tr.t("control.main_story_confirm.content")
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                Button { text: App.Globals.t("common.cancel"); onClicked: mainStoryDialog.close() }
+                Button { text: Tr.t("common.cancel"); onClicked: mainStoryDialog.close() }
                 Button {
-                    text: App.Globals.t("common.start")
+                    text: Tr.t("common.start")
                     highlighted: true
                     onClicked: {
                         mainStoryDialog.close()
@@ -66,7 +77,7 @@ PageContainer {
 
         GroupBox {
             Layout.fillWidth: true
-            title: App.Globals.t("control.group.run")
+            title: Tr.t("control.group.run")
 
             ColumnLayout {
                 anchors.fill: parent
@@ -76,11 +87,11 @@ PageContainer {
                     Layout.fillWidth: true
                     Button {
                         text: {
-                            if (root.ctrl_isQueued)   return App.Globals.t("control.queued")
-                            if (root.ctrl_isStarting) return App.Globals.t("control.starting")
-                            if (root.ctrl_isStopping) return App.Globals.t("control.stopping")
-                            if (root.ctrl_running)    return App.Globals.t("control.stop")
-                            return App.Globals.t("control.start")
+                            if (root.ctrl_isQueued)   return Tr.t("control.queued")
+                            if (root.ctrl_isStarting) return Tr.t("control.starting")
+                            if (root.ctrl_isStopping) return Tr.t("control.stopping")
+                            if (root.ctrl_running)    return Tr.t("control.stop")
+                            return Tr.t("control.start")
                         }
                         enabled: !root.ctrl_busy
                         highlighted: !root.ctrl_running
@@ -90,16 +101,16 @@ PageContainer {
                         }
                     }
                     Button {
-                        text: root.ctrl_exportBusy ? App.Globals.t("control.exporting_report") : App.Globals.t("control.export_report")
+                        text: root.ctrl_exportBusy ? Tr.t("control.exporting_report") : Tr.t("control.export_report")
                         enabled: !root.ctrl_exportBusy
                         onClicked: { if (root.runCtrl) root.runCtrl.exportReport() }
                     }
                     Item { Layout.fillWidth: true }
                     Label {
                         text: root.ctrl_taskName
-                            ? App.Globals.t("control.current_task").replace(
+                            ? Tr.t("control.current_task").replace(
                                 "{task}",
-                                App.Globals.taskName(root.runCtrl ? root.runCtrl.currentTaskId : "", root.ctrl_taskName)
+                                root.ctrl_taskName
                             )
                             : ""
                     }
@@ -108,20 +119,20 @@ PageContainer {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: root.progBridge ? root.progBridge.statusText : ""
+                    text: root.progressCtrl ? root.progressCtrl.statusText : ""
                 }
                 ProgressBar {
                     Layout.fillWidth: true
                     from: 0
                     to: 100
-                    value: root.progBridge ? root.progBridge.progressPercent : 0
+                    value: root.progressCtrl ? root.progressCtrl.progressPercent : 0
                 }
                 Label {
                     Layout.fillWidth: true
-                    visible: !!(root.progBridge && root.progBridge.lastErrorText)
+                    visible: !!(root.progressCtrl && root.progressCtrl.lastErrorText)
                     color: "#b91c1c"
                     wrapMode: Text.Wrap
-                    text: root.progBridge ? root.progBridge.lastErrorText : ""
+                    text: root.progressCtrl ? root.progressCtrl.lastErrorText : ""
                 }
             }
         }
@@ -131,7 +142,7 @@ PageContainer {
             Layout.fillHeight: true
             Layout.minimumWidth: 0
             implicitWidth: 0
-            title: App.Globals.t("control.group.tasks")
+            title: Tr.t("control.group.tasks")
 
             ScrollView {
                 id: taskScroll
@@ -171,7 +182,7 @@ PageContainer {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: App.Globals.taskName(modelData.id, modelData.name)
+                                    text: modelData.name
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 2
                                     elide: Text.ElideRight
@@ -180,7 +191,7 @@ PageContainer {
                                 Button {
                                     Layout.preferredWidth: 78
                                     Layout.minimumWidth: 68
-                                    text: App.Globals.t("control.run_task")
+                                    text: Tr.t("control.run_task")
                                     enabled: !root.ctrl_busy
                                     onClicked: {
                                         if (modelData.id === "auto_live") {

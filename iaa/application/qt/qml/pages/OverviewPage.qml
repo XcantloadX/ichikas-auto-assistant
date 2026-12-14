@@ -1,9 +1,8 @@
 import QtQuick
+import KotonebotUi 1.0
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
-import ".." as App
-import IaaApp 1.0
 
 PageContainer {
     id: root
@@ -15,13 +14,13 @@ PageContainer {
     property var _allConfigs: []
 
     function _reload() {
-        _allConfigs = JSON.parse(TabManager.allConfigsJson())
+        _allConfigs = JSON.parse(IaaTabManager.allConfigsJson())
     }
 
     Component.onCompleted: _reload()
 
     Connections {
-        target: TabManager
+        target: IaaTabManager
         function onTabsChanged() { root._reload() }
         function onActiveTabChanged() { root._reload() }
     }
@@ -50,7 +49,7 @@ PageContainer {
 
                     Image {
                         anchors.fill: parent
-                        source: App.Globals.assetPath("chibi/ichika.png")
+                        source: Shell.resourceUrl("chibi/ichika.png")
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                     }
@@ -62,18 +61,18 @@ PageContainer {
                     Label {
                         text: {
                             var h = new Date().getHours()
-                            if (h < 6)  return App.Globals.t("overview.greeting.evening")
-                            if (h < 11) return App.Globals.t("overview.greeting.morning")
-                            if (h < 13) return App.Globals.t("overview.greeting.noon")
-                            if (h < 18) return App.Globals.t("overview.greeting.afternoon")
-                            return App.Globals.t("overview.greeting.evening")
+                            if (h < 6)  return Tr.t("overview.greeting.evening")
+                            if (h < 11) return Tr.t("overview.greeting.morning")
+                            if (h < 13) return Tr.t("overview.greeting.noon")
+                            if (h < 18) return Tr.t("overview.greeting.afternoon")
+                            return Tr.t("overview.greeting.evening")
                         }
                         font.pixelSize: 30
                         font.weight: Font.DemiBold
                     }
 
                     Label {
-                        text: App.Globals.t("app.name") + " v" + AppController.version
+                        text: Tr.t("app.name") + " v" + Shell.version
                         font.pixelSize: 16
                         opacity: 0.65
                     }
@@ -94,17 +93,17 @@ PageContainer {
 
                     Button {
                         id: seqBtn
-                        readonly property bool isStopMode: TabManager.batchMode === "sequential"
+                        readonly property bool isStopMode: IaaTabManager.batchMode === "sequential"
                         highlighted: true
-                        enabled: TabManager.batchMode === ""
-                                 || (isStopMode && !TabManager.stopAllBusy)
+                        enabled: IaaTabManager.batchMode === ""
+                                 || (isStopMode && !IaaTabManager.stopAllBusy)
                         leftPadding: 16
                         rightPadding: 16
                         topPadding: 8
                         bottomPadding: 8
                         onClicked: {
-                            if (isStopMode) TabManager.stopAll()
-                            else TabManager.startAllSequential()
+                            if (isStopMode) IaaTabManager.stopAll()
+                            else IaaTabManager.startAllSequential()
                         }
 
                         contentItem: Row {
@@ -116,35 +115,35 @@ PageContainer {
                                 font.family: "FluentSystemIcons-Regular"
                                 font.pixelSize: 17
                                 text: seqBtn.isStopMode ? "\uF72A" : "\uF605"
-                                color: seqBtn.highlighted ? (App.IaaTheme.isDark ? "black" : "white") : App.IaaTheme.fg
+                                color: seqBtn.highlighted ? (AppTheme.isDark ? "black" : "white") : AppTheme.fg
                             }
 
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: {
-                                    if (!seqBtn.isStopMode)    return App.Globals.t("overview.start_sequential")
-                                    if (TabManager.stopAllBusy) return App.Globals.t("control.stopping")
-                                    return App.Globals.t("overview.stop_all")
+                                    if (!seqBtn.isStopMode)    return Tr.t("overview.start_sequential")
+                                    if (IaaTabManager.stopAllBusy) return Tr.t("control.stopping")
+                                    return Tr.t("overview.stop_all")
                                 }
                                 font.pixelSize: 14
-                                color: seqBtn.highlighted ? (App.IaaTheme.isDark ? "black" : "white") : App.IaaTheme.fg
+                                color: seqBtn.highlighted ? (AppTheme.isDark ? "black" : "white") : AppTheme.fg
                             }
                         }
                     }
 
                     Button {
                         id: parBtn
-                        readonly property bool isStopMode: TabManager.batchMode === "parallel"
+                        readonly property bool isStopMode: IaaTabManager.batchMode === "parallel"
                         highlighted: true
-                        enabled: TabManager.batchMode === ""
-                                 || (isStopMode && !TabManager.stopAllBusy)
+                        enabled: IaaTabManager.batchMode === ""
+                                 || (isStopMode && !IaaTabManager.stopAllBusy)
                         leftPadding: 16
                         rightPadding: 16
                         topPadding: 8
                         bottomPadding: 8
                         onClicked: {
-                            if (isStopMode) TabManager.stopAll()
-                            else TabManager.startAllParallel()
+                            if (isStopMode) IaaTabManager.stopAll()
+                            else IaaTabManager.startAllParallel()
                         }
 
                         contentItem: Row {
@@ -156,18 +155,18 @@ PageContainer {
                                 font.family: "FluentSystemIcons-Regular"
                                 font.pixelSize: 17
                                 text: parBtn.isStopMode ? "\uF72A" : "\uF100"
-                                color: parBtn.highlighted ? (App.IaaTheme.isDark ? "black" : "white") : App.IaaTheme.fg
+                                color: parBtn.highlighted ? (AppTheme.isDark ? "black" : "white") : AppTheme.fg
                             }
 
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: {
-                                    if (!parBtn.isStopMode)    return App.Globals.t("overview.start_parallel")
-                                    if (TabManager.stopAllBusy) return App.Globals.t("control.stopping")
-                                    return App.Globals.t("overview.stop_all")
+                                    if (!parBtn.isStopMode)    return Tr.t("overview.start_parallel")
+                                    if (IaaTabManager.stopAllBusy) return Tr.t("control.stopping")
+                                    return Tr.t("overview.stop_all")
                                 }
                                 font.pixelSize: 14
-                                color: parBtn.highlighted ? (App.IaaTheme.isDark ? "black" : "white") : App.IaaTheme.fg
+                                color: parBtn.highlighted ? (AppTheme.isDark ? "black" : "white") : AppTheme.fg
                             }
                         }
                     }
@@ -177,7 +176,7 @@ PageContainer {
                 Label {
                     Layout.topMargin: 28
                     Layout.leftMargin: 40
-                    text: App.Globals.t("nav.config")
+                    text: Tr.t("nav.config")
                     font.pixelSize: 13
                     font.weight: Font.Medium
                     opacity: 0.55
@@ -199,16 +198,16 @@ PageContainer {
                             id: card
 
                             readonly property int _tabIdx: modelData.tabIndex
-                            readonly property var runCtrl: _tabIdx >= 0 ? TabManager.runControllerAt(_tabIdx) : null
-                            readonly property var progBridge: _tabIdx >= 0 ? TabManager.progressBridgeAt(_tabIdx) : null
+                            readonly property var runCtrl: _tabIdx >= 0 ? IaaTabManager.runControllerAt(_tabIdx) : null
+                            readonly property var progressBridge: _tabIdx >= 0 ? IaaTabManager.progressBridgeAt(_tabIdx) : null
 
                             width: 260
                             height: contentCol.implicitHeight + 32
                             radius: 8
                             color: cardHover.containsMouse
-                                ? (App.IaaTheme.isDark ? Qt.rgba(1,1,1,0.06) : Qt.rgba(0,0,0,0.06))
-                                : (App.IaaTheme.isDark ? Qt.rgba(1,1,1,0.03) : Qt.rgba(0,0,0,0.03))
-                            border.color: App.IaaTheme.isDark ? Qt.rgba(1,1,1,0.1) : Qt.rgba(0,0,0,0.1)
+                                ? (AppTheme.isDark ? Qt.rgba(1,1,1,0.06) : Qt.rgba(0,0,0,0.06))
+                                : (AppTheme.isDark ? Qt.rgba(1,1,1,0.03) : Qt.rgba(0,0,0,0.03))
+                            border.color: AppTheme.isDark ? Qt.rgba(1,1,1,0.1) : Qt.rgba(0,0,0,0.1)
                             border.width: 1
 
                             HoverHandler { id: cardHover }
@@ -218,10 +217,9 @@ PageContainer {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (card._tabIdx < 0) {
-                                        TabManager.openTab(modelData.configName)
+                                        IaaTabManager.openTab(modelData.configName)
                                     } else {
-                                        TabManager.setActiveTab(card._tabIdx)
-                                        window.navigateTo("tab", TabManager.activeTabIndex)
+                                        IaaTabManager.setActiveTab(card._tabIdx)
                                     }
                                 }
                             }
@@ -254,18 +252,18 @@ PageContainer {
                                         color: {
                                             if (card.runCtrl && card.runCtrl.running) return palette.highlight
                                             if (card.runCtrl && card.runCtrl.isQueued) return "#f59e0b"
-                                            return App.IaaTheme.isDark ? Qt.rgba(1,1,1,0.3) : Qt.rgba(0,0,0,0.3)
+                                            return AppTheme.isDark ? Qt.rgba(1,1,1,0.3) : Qt.rgba(0,0,0,0.3)
                                         }
                                     }
 
                                     Label {
                                         text: {
-                                            if (!card.runCtrl) return App.Globals.t("status.ready")
-                                            if (card.runCtrl.isQueued) return App.Globals.t("control.queued")
-                                            if (card.runCtrl.isStarting) return App.Globals.t("control.starting")
-                                            if (card.runCtrl.isStopping) return App.Globals.t("control.stopping")
-                                            if (card.runCtrl.running) return App.Globals.t("status.running")
-                                            return App.Globals.t("status.ready")
+                                            if (!card.runCtrl) return Tr.t("status.ready")
+                                            if (card.runCtrl.isQueued) return Tr.t("control.queued")
+                                            if (card.runCtrl.isStarting) return Tr.t("control.starting")
+                                            if (card.runCtrl.isStopping) return Tr.t("control.stopping")
+                                            if (card.runCtrl.running) return Tr.t("status.running")
+                                            return Tr.t("status.ready")
                                         }
                                         font.pixelSize: 12
                                         opacity: 0.7
@@ -292,12 +290,12 @@ PageContainer {
 
                                     ProgressBar {
                                         Layout.fillWidth: true
-                                        value: card.progBridge ? (card.progBridge.progressPercent / 100.0) : 0
+                                        value: card.progressBridge ? (card.progressBridge.progressPercent / 100.0) : 0
                                     }
 
                                     Label {
                                         Layout.fillWidth: true
-                                        text: card.progBridge ? card.progBridge.statusText : ""
+                                        text: card.progressBridge ? card.progressBridge.statusText : ""
                                         font.pixelSize: 11
                                         opacity: 0.55
                                         elide: Text.ElideRight
@@ -319,7 +317,7 @@ PageContainer {
                 spacing: 12
 
                 Label {
-                    text: App.Globals.t("overview.no_configs")
+                    text: Tr.t("overview.no_configs")
                     font.pixelSize: 14
                     opacity: 0.7
                 }
@@ -329,7 +327,7 @@ PageContainer {
 
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: App.Globals.t("overview.empty.click")
+                        text: Tr.t("overview.empty.click")
                         font.pixelSize: 14
                         opacity: 0.7
                     }
@@ -337,7 +335,7 @@ PageContainer {
                     Button {
                         id: createBtn
                         highlighted: true
-                        text: App.Globals.t("overview.empty.create_button")
+                        text: Tr.t("overview.empty.create_button")
                         font.pixelSize: 14
                         topPadding: 4
                         bottomPadding: 4
@@ -349,7 +347,7 @@ PageContainer {
 
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: App.Globals.t("overview.empty.or_toolbar")
+                        text: Tr.t("overview.empty.or_toolbar")
                         font.pixelSize: 14
                         opacity: 0.7
                     }
@@ -358,7 +356,7 @@ PageContainer {
                         width: 22
                         height: 22
                         radius: 4
-                        color: App.IaaTheme.hover
+                        color: AppTheme.hover
                         anchors.verticalCenter: parent.verticalCenter
 
                         Text {
@@ -366,14 +364,14 @@ PageContainer {
                             font.family: "FluentSystemIcons-Regular"
                             font.pixelSize: 13
                             text: ""
-                            color: App.IaaTheme.fg
+                            color: AppTheme.fg
                             opacity: 0.7
                         }
                     }
 
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: App.Globals.t("overview.empty.create_suffix")
+                        text: Tr.t("overview.empty.create_suffix")
                         font.pixelSize: 14
                         opacity: 0.7
                     }

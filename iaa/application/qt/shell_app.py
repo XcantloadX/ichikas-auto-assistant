@@ -14,11 +14,11 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPalette
-from PySide6.QtQml import qmlRegisterSingletonType
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
+from kotonebot.app.profile import get_deferred_messages
 from kotonebot.app.ui import BootStage, Shell
 from kotonebot.app.ui.qt.logging import LogBridge, LogRouter
 
@@ -27,17 +27,15 @@ from iaa.application.qt.controllers.global_hotkey_controller import GlobalHotkey
 from iaa.application.qt.controllers.i18n_controller import I18nController
 from iaa.config.store import create_store
 from iaa.telemetry import is_pending, setup as setup_telemetry
-from iaa.utils import asset_path, assets_root
+from iaa.utils import asset_path
 
-from .shell.compat import IaaSchedulePlaceholder, IaaShellApp, IaaShellTabManager
+from .shell.compat import IaaShellTabManager
 from .shell.logging_install import ShellLogInstaller
 from .shell.manifest import build_manifest
 
 logger = logging.getLogger(__name__)
 
-QML_MODULE = 'IaaApp'
-QML_VERSION = (1, 0)
-"""旧页面依赖的 QML 模块：``AppController`` / ``TabManager`` 由垫片提供。"""
+"""存量页面依赖的 QML 模块：``TabManager`` 由 ``shell.compat`` 的垫片提供。"""
 
 
 def _apply_color_scheme(app: QApplication, color_scheme: str) -> None:
@@ -139,7 +137,7 @@ def main() -> None:
     QQuickStyle.setStyle('FluentWinUI3')
 
     app = QApplication(sys.argv)
-    app.setApplicationName(QML_MODULE)
+    app.setApplicationName('iaa')
     icon_path = Path(asset_path('ichika.ico'))
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
@@ -161,19 +159,15 @@ def main() -> None:
     shell = Shell(manifest)
     # 外壳自建的 router 换成上面装好钩子的那个，保证只有一条日志通路。
     shell.log_router = router
+    # 任务名走文案键，切语言后让任务页重新取一次。
+    shell.languageChanged.connect(shell.tasks.refresh)
+    _show_migration_modal(shell)
 
-    i18n = I18nController(shared.interface.language)
-    app_bridge = IaaShellApp(app_version(), str(assets_root()), store)
+    i18n = I18nController(shared.interface.language, resolver=shell.texts, bridge=shell.text, store=store)
     tabs_bridge = IaaShellTabManager(shell.tabs)
-    qmlRegisterSingletonType(
-        IaaShellApp, QML_MODULE, *QML_VERSION, 'AppController', lambda _: app_bridge,  # type: ignore[arg-type]
-    )
-    qmlRegisterSingletonType(
-        IaaShellTabManager, QML_MODULE, *QML_VERSION, 'TabManager', lambda _: tabs_bridge,  # type: ignore[arg-type]
-    )
-    manifest.extra_contexts['i18nController'] = i18n  # type: ignore[index]
-    # 外壳 main.qml 无条件实例化日程对话框；iaa 本轮不接定时调度，先给个空表让绑定成立。
-    manifest.extra_contexts['Schedule'] = IaaSchedulePlaceholder()  # type: ignore[index]
+    # 外壳自己也把 TabRegistry 以 ``TabManager`` 名字注入 QML；iaa 的垫片改用
+    # ``IaaTabManager`` 这个名字，避免与外壳的同名对象互相遮蔽。
+    manifest.extra_contexts['IaaTabManager'] = tabs_bridge
 
     prefs = manifest.preferences_controller
     hotkeys = GlobalHotkeyController(tabs_bridge, prefs, shell)  # type: ignore[arg-type]
@@ -212,6 +206,31 @@ def main() -> None:
         hotkeys.shutdown()
         installer.uninstall()
     raise SystemExit(exit_code)
+
+
+def _show_migration_modal(shell: Shell) -> None:
+    """把配置迁移遗留提示改成外壳 ``ModalController`` 的富文本弹窗。"""
+    messages = get_deferred_messages()
+    if not messages:
+        return
+
+    html = [shell.texts.resolve('modal.migration.content_title', version=app_version()), '<ol>']
+    for message in messages:
+        if message.old_version and message.new_version:
+            html.append(
+                f'<li>v{message.old_version} → v{message.new_version} {message.text}</li>'
+            )
+        else:
+            html.append(f'<li>{message.text}</li>')
+    html.append('</ol>')
+
+    shell.modal.show(
+        shell.texts.resolve('modal.migration.title'),
+        ''.join(html),
+        [{'text': shell.texts.resolve('common.ok'), 'value': 'ok'}],
+        text_format='richText',
+        width=520,
+    )
 
 
 def _on_config_changed(app: QApplication, store, shell: Shell) -> None:

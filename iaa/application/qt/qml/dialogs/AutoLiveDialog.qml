@@ -1,21 +1,30 @@
 import QtQuick
+import KotonebotUi 1.0
 import QtQuick.Controls
 import QtQuick.Layouts
-import ".." as App
 import "../controls"
 import "../components/form"
 
 Dialog {
     id: root
     modal: true
-    title: App.Globals.t("task.auto_live")
+    title: Tr.t("task.auto_live")
     width: 620
     anchors.centerIn: Overlay.overlay
     property var runCtrl: null
     property var presets: []
+    property string taskId: ""
 
-    readonly property string apKeepValue: root.runCtrl ? root.runCtrl.apKeepValue : ""
-    readonly property string songKeepValue: root.runCtrl ? root.runCtrl.songKeepValue : ""
+    // 外壳任务页以 configure 形态打开本对话框时只会传 taskId，此时运行控制器从
+    // 当前 tab 的运行控制器取（与控制页打开时传入的是同一个对象）。
+    readonly property var activeRunCtrl: runCtrl
+                                            ? runCtrl
+                                            : (typeof IaaTabManager !== "undefined"
+                                               ? IaaTabManager.activeRunController
+                                               : null)
+
+    readonly property string apKeepValue: activeRunCtrl ? activeRunCtrl.apKeepValue : ""
+    readonly property string songKeepValue: activeRunCtrl ? activeRunCtrl.songKeepValue : ""
 
     function defaultPayload() {
         return {
@@ -53,19 +62,19 @@ Dialog {
 
     function apMultiplierLabel(value) {
         if (value === root.apKeepValue) {
-            return App.Globals.t("auto_live.ap.keep")
+            return Tr.t("auto_live.ap.keep")
         }
         if (value === "maximum") {
-            return App.Globals.t("auto_live.ap.maximum")
+            return Tr.t("auto_live.ap.maximum")
         }
         return value
     }
 
     function apMultiplierValue(label) {
-        if (label === App.Globals.t("auto_live.ap.keep")) {
+        if (label === Tr.t("auto_live.ap.keep")) {
             return root.apKeepValue
         }
-        if (label === App.Globals.t("auto_live.ap.maximum")) {
+        if (label === Tr.t("auto_live.ap.maximum")) {
             return "maximum"
         }
         return label
@@ -73,34 +82,34 @@ Dialog {
 
     function apMultiplierOptions() {
         return [
-            App.Globals.t("auto_live.ap.keep"),
-            App.Globals.t("auto_live.ap.maximum"),
+            Tr.t("auto_live.ap.keep"),
+            Tr.t("auto_live.ap.maximum"),
             "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"
         ]
     }
 
     function songNameLabel(value) {
-        return value === root.songKeepValue ? App.Globals.t("auto_live.song.keep") : value
+        return value === root.songKeepValue ? Tr.t("auto_live.song.keep") : value
     }
 
     function songNameValue(label) {
-        return label === App.Globals.t("auto_live.song.keep") ? root.songKeepValue : label
+        return label === Tr.t("auto_live.song.keep") ? root.songKeepValue : label
     }
 
     function songNameOptions() {
         return [
-            App.Globals.t("auto_live.song.keep"),
+            Tr.t("auto_live.song.keep"),
             "メルト",
             "独りんぼエンヴィー"
         ]
     }
 
     function presetNameLabel(name) {
-        return root.runCtrl.autoLivePresetLabel(name)
+        return root.activeRunCtrl.autoLivePresetLabel(name)
     }
 
     onOpened: {
-        presets = JSON.parse(root.runCtrl.builtinAutoPresetsJson())
+        presets = JSON.parse(root.activeRunCtrl.builtinAutoPresetsJson())
         formData = defaultPayload()
     }
 
@@ -111,7 +120,7 @@ Dialog {
 
         RowLayout {
             Layout.fillWidth: true
-            Label { text: App.Globals.t("auto_live.preset") }
+            Label { text: Tr.t("auto_live.preset") }
             Repeater {
                 model: root.presets
                 delegate: Button {
@@ -120,11 +129,11 @@ Dialog {
                 }
             }
             Button {
-                text: App.Globals.t("auto_live.preset.last")
+                text: Tr.t("auto_live.preset.last")
                 onClicked: {
-                    var raw = root.runCtrl.lastAutoPresetJson()
+                    var raw = root.activeRunCtrl.lastAutoPresetJson()
                     if (!raw) {
-                        App.Notice.show("error", App.Globals.t("auto_live.notice.no_last_preset"))
+                        Notice.show("error", Tr.t("auto_live.notice.no_last_preset"))
                         return
                     }
                     root.applyPreset(JSON.parse(raw))
@@ -133,39 +142,39 @@ Dialog {
         }
 
         RowLayout {
-            Label { text: App.Globals.t("auto_live.count") }
+            Label { text: Tr.t("auto_live.count") }
             RadioButton {
-                text: App.Globals.t("auto_live.count.specify")
+                text: Tr.t("auto_live.count.specify")
                 checked: formData.countMode === "specify"
                 onClicked: formData = Object.assign({}, formData, { countMode: "specify" })
             }
             TextField {
                 enabled: formData.countMode === "specify"
                 text: formData.count
-                placeholderText: App.Globals.t("auto_live.count.placeholder")
+                placeholderText: Tr.t("auto_live.count.placeholder")
                 onTextEdited: formData = Object.assign({}, formData, { count: text })
             }
             RadioButton {
-                text: App.Globals.t("auto_live.count.all")
+                text: Tr.t("auto_live.count.all")
                 checked: formData.countMode === "all"
                 onClicked: formData = Object.assign({}, formData, { countMode: "all" })
             }
         }
 
         RowLayout {
-            Label { text: App.Globals.t("auto_live.loop_mode") }
+            Label { text: Tr.t("auto_live.loop_mode") }
             RadioButton {
-                text: App.Globals.t("auto_live.loop.single")
+                text: Tr.t("auto_live.loop.single")
                 checked: formData.loopMode === "single"
                 onClicked: formData = Object.assign({}, formData, { loopMode: "single" })
             }
             RadioButton {
-                text: App.Globals.t("auto_live.loop.list")
+                text: Tr.t("auto_live.loop.list")
                 checked: formData.loopMode === "list"
                 onClicked: formData = Object.assign({}, formData, { loopMode: "list" })
             }
             RadioButton {
-                text: App.Globals.t("auto_live.loop.random")
+                text: Tr.t("auto_live.loop.random")
                 checked: formData.loopMode === "random"
                 onClicked: formData = Object.assign({}, formData, { loopMode: "random" })
             }
@@ -174,25 +183,25 @@ Dialog {
         FormNotice {
             visible: formData.playMode === "script_auto"
             style: "info"
-            content: App.Globals.t("auto_live.notice.ap_locked_zero")
+            content: Tr.t("auto_live.notice.ap_locked_zero")
         }
 
         RowLayout {
-            Label { text: App.Globals.t("auto_live.play_mode") }
+            Label { text: Tr.t("auto_live.play_mode") }
             RadioButton {
-                text: App.Globals.t("auto_live.play.game_auto")
+                text: Tr.t("auto_live.play.game_auto")
                 checked: formData.playMode === "game_auto"
                 onClicked: formData = Object.assign({}, formData, { playMode: "game_auto" })
             }
             RadioButton {
-                text: App.Globals.t("auto_live.play.script_auto")
+                text: Tr.t("auto_live.play.script_auto")
                 checked: formData.playMode === "script_auto"
                 onClicked: formData = Object.assign({}, formData, { playMode: "script_auto", apMultiplier: "0" })
             }
         }
 
         RowLayout {
-            Label { text: App.Globals.t("auto_live.ap_multiplier") }
+            Label { text: Tr.t("auto_live.ap_multiplier") }
             Select {
                 model: root.apMultiplierOptions()
                 enabled: formData.playMode !== "script_auto"
@@ -203,15 +212,15 @@ Dialog {
 
         FormTextField {
             visible: root.formData.playMode === "script_auto"
-            label: "延迟补偿（毫秒）"
-            help: "云游戏时，这里填写云游戏内提示的网络延迟。本地模拟器或真机无需填写。\n0 表示不补偿，上限 2000ms。"
+            label: Tr.t("auto_live.latency_compensation.label")
+            help: Tr.t("auto_live.latency_compensation.help")
             value: root.formData.latencyCompensationMs
             placeholder: ""
             onUserEdited: function(v) { root.updateField("latencyCompensationMs", v) }
         }
 
         RowLayout {
-            Label { text: App.Globals.t("auto_live.song_name") }
+            Label { text: Tr.t("auto_live.song_name") }
             ComboBox {
                 Layout.fillWidth: true
                 model: root.songNameOptions()
@@ -224,28 +233,28 @@ Dialog {
         }
 
         CheckBox {
-            text: App.Globals.t("auto_live.debug_display")
+            text: Tr.t("auto_live.debug_display")
             checked: formData.debugEnabled
             onToggled: formData = Object.assign({}, formData, { debugEnabled: checked })
         }
         CheckBox {
-            text: App.Globals.t("auto_live.auto_set_unit")
+            text: Tr.t("auto_live.auto_set_unit")
             checked: formData.autoSetUnit
             onToggled: formData = Object.assign({}, formData, { autoSetUnit: checked })
         }
 
         RowLayout {
             Layout.alignment: Qt.AlignRight
-            Button { text: App.Globals.t("common.cancel"); onClicked: root.close() }
+            Button { text: Tr.t("common.cancel"); onClicked: root.close() }
             Button {
-                text: App.Globals.t("common.start")
+                text: Tr.t("common.start")
                 highlighted: true
                 onClicked: {
                     try {
-                        root.runCtrl.runAutoLive(JSON.stringify(root.formData))
-                        root.close()
+                        root.activeRunCtrl.runAutoLive(JSON.stringify(root.formData))
+                        root.accept()
                     } catch (error) {
-                        App.Notice.show("error", String(error))
+                        Notice.show("error", String(error))
                     }
                 }
             }

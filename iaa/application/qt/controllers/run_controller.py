@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Property, QTimer, Signal, Slot
 from PySide6.QtWidgets import QFileDialog
 
 from iaa.application.service.iaa_service import IaaService
-from iaa.i18n import translate
+from iaa.i18n import RESOLVER, normalize_language
 from iaa.config.live_presets import AutoLivePreset, LivePresetManager
 from iaa.tasks.registry import TASK_CATALOG
 
@@ -66,8 +66,13 @@ class RunController(QObject):
         return self._iaa.config.shared.interface.language
 
     def _tr(self, key: str, **kwargs: object) -> str:
-        text = translate(self._language(), key)
-        return text.format(**kwargs) if kwargs else text
+        return RESOLVER.resolve(key, language=normalize_language(self._language()), **kwargs)
+
+    def _task_name(self, task_id: str, fallback: str) -> str:
+        """任务展示名：按 ``task.<id>`` 文案键取译文，缺键时用目录里的字面量。"""
+        key = f'task.{task_id}'
+        text = self._tr(key)
+        return fallback if text == key else text
 
     def _get_ap_keep_value(self) -> str:
         return AP_KEEP_UNCHANGED
@@ -104,7 +109,9 @@ class RunController(QObject):
         return self._iaa.scheduler.current_task_id or ''
 
     def _get_current_task_name(self) -> str:
-        return self._iaa.scheduler.current_task_name or ''
+        name = self._iaa.scheduler.current_task_name or ''
+        task_id = self._iaa.scheduler.current_task_id or ''
+        return self._task_name(task_id, name) if task_id and name else name
 
     def _get_is_queued(self) -> bool:
         return self._queued
@@ -134,7 +141,7 @@ class RunController(QObject):
             items.append(
                 {
                     'id': spec.id,
-                    'name': spec.name,
+                    'name': self._task_name(spec.id, spec.name),
                     'kind': 'manual' if spec.manual else 'regular',
                     'enabled': spec.enabled(conf) if spec.enabled is not None else False,
                     'runnable': True,

@@ -77,7 +77,7 @@ ComboBox {
     }
 
     function _resolveImage(source) {
-        return source ? App.Globals.assetPath(source) : ""
+        return source ? Shell.resourceUrl(source) : ""
     }
 
     readonly property var _currentItem: control._modelItemAt(control.currentIndex)

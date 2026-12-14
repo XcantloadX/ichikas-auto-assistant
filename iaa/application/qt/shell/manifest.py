@@ -4,8 +4,8 @@
 关于；偏好是普通 tab；没有帮助页、自更新与游戏资源管理。定时调度暂不接入，因此
 不声明 ``schedule_store`` / ``schedule_target``。
 
-页面仍是 iaa 的存量页面，``qml/hosts`` 里的宿主负责把外壳注入的控制器键
-（``settingsCtrl`` / ``progressCtrl``）翻译成旧页面读的名字。
+页面仍是 iaa 的存量页面；页面属性名已对齐外壳注入的控制器键
+（``settingsCtrl`` / ``progressCtrl``），不再经过过渡宿主。
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import os
 from typing import TYPE_CHECKING
 
 from kotonebot.app.ui import (
+    AboutLink,
     ShellManifest,
     ShellPage,
     ShellTab,
@@ -24,10 +25,9 @@ from kotonebot.app.ui.qt.logging import LogRouter
 from kotonebot.app.ui.shell import QML_DIR as _SHELL_QML_DIR
 
 from iaa.application.qt.controllers.preferences_controller import PreferencesController
-from iaa.i18n import translate
 from iaa.i18n_overlay import OVERLAY
 from iaa.telemetry import is_dev
-from iaa.utils import asset_path
+from iaa.utils import asset_path, assets_root
 
 from .adapters import IaaAppearance, IaaConfigAdapter, IaaTaskSource
 from .session import IaaShellSession
@@ -47,14 +47,21 @@ APP_QML_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'qm
 APP_PAGES_DIR = os.path.join(APP_QML_DIR, 'pages')
 """iaa 业务页面目录。"""
 
-HOSTS_DIR = os.path.join(APP_QML_DIR, 'hosts')
-"""过渡期宿主目录：把外壳注入的控制器键映射到旧页面的属性名。"""
-
 PAGES_DIR = os.path.join(SHELL_QML_DIR, 'KotonebotUi', 'Pages')
 """外壳独占页面目录。"""
 
-ICON_NAME = 'ichika.ico'
-"""窗口图标在 ``iaa/assets`` 下的文件名。"""
+ICON_NAME = 'ichika_256.png'
+"""界面里展示的品牌图标（侧栏、关于页）：从 ``ichika.ico`` 的 256×256 帧导出的 PNG。
+
+QML 的 ``Image`` 读 .ico 只会取其中一个尺寸的帧再放大到显示尺寸，高 DPI 下必然糊，
+所以展示侧一律用这张与最大帧等尺寸的 PNG。
+"""
+
+WINDOW_ICON_NAME = 'ichika.ico'
+"""窗口图标（任务栏/标题栏）：Qt 原生窗口图标支持多尺寸 ICO，直接用原文件。"""
+
+ABOUT_IMAGE_NAME = 'marry_with_6_mikus.png'
+"""关于页品牌主图：沿用 iaa 原来的关于页插画，而不是头像图标。"""
 
 PAGES = (
     ShellPage(
@@ -64,7 +71,7 @@ PAGES = (
     ),
     ShellPage(
         key='control', title_key='nav.control',
-        source=os.path.join(HOSTS_DIR, 'ControlPageHost.qml'),
+        source=os.path.join(APP_PAGES_DIR, 'ControlPage.qml'),
         props=('runCtrl', 'progressCtrl'),
     ),
     ShellPage(
@@ -74,7 +81,7 @@ PAGES = (
     ),
     ShellPage(
         key='settings', title_key='nav.config',
-        source=os.path.join(HOSTS_DIR, 'SettingsPageHost.qml'),
+        source=os.path.join(APP_PAGES_DIR, 'SettingsPage.qml'),
         props=('settingsCtrl',),
     ),
     ShellPage(
@@ -88,7 +95,7 @@ PAGES = (
     ),
     ShellPage(
         key='preferences', title_key='nav.preferences',
-        source=os.path.join(HOSTS_DIR, 'PreferencesPageHost.qml'),
+        source=os.path.join(PAGES_DIR, 'PreferencesPage.qml'),
         props=('prefsCtrl',),
     ),
 )
@@ -131,6 +138,7 @@ def build_manifest(
     """
     appearance = IaaAppearance(store)
     language = appearance.language()
+    texts = TextResolver(DEFAULTS, OVERLAY, language=language)
 
     def sessions(profile_name: str) -> IaaShellSession:
         return IaaShellSession(profile_name, store, router, parent)  # type: ignore[arg-type]
@@ -140,15 +148,25 @@ def build_manifest(
         app_name_key='app.name',
         title_key='app.name',
         icon_path=asset_path(ICON_NAME),
+        window_icon_path=asset_path(WINDOW_ICON_NAME),
         qml_root=APP_QML_DIR,
+        resource_root=str(assets_root()),
         sessions=sessions,
         profiles=IaaConfigAdapter(store),
         appearance=appearance,
-        texts=TextResolver(DEFAULTS, OVERLAY, language=language),
-        tasks=IaaTaskSource(),
+        texts=texts,
+        tasks=IaaTaskSource(texts),
         pages=PAGES,
         tabs=TABS,
-        about_subtitle=translate(language, 'about.tagline'),
+        about_subtitle='about.tagline',
+        about_image_path=asset_path(ABOUT_IMAGE_NAME),
+        about_links=(
+            AboutLink(label='GitHub', href='https://github.com/XcantloadX/ichikas-auto-assistant'),
+            AboutLink(label='Bilibili', href='https://space.bilibili.com/3546853903698457'),
+            AboutLink(label='教程文档', label_key='about.docs', href='https://p.kdocs.cn/s/AGBH56RBAAAFS'),
+            AboutLink(label='QQ 群', label_key='about.qq_group', href='https://qm.qq.com/q/Mu1SSfK1Gg'),
+        ),
+        splash_source=os.path.join(APP_QML_DIR, 'IaaSplash.qml'),
         version=version,
         languages=('zh_CN', 'en_US'),
         preferences_controller=PreferencesController(None, store),

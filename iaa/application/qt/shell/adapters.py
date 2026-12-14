@@ -6,6 +6,7 @@ store，从而保证磁盘格式这一不变式仍由 iaa 掌握。
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any, Callable
 
 from kotonebot.app.ui import (
@@ -13,8 +14,25 @@ from kotonebot.app.ui import (
     ConfigAdapter,
     RunControl,
     TaskItem,
+    TaskLaunchPolicy,
     TaskViewSource,
 )
+
+_QML_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'qml')
+"""iaa 自有 QML 目录：任务配置界面需要给它一个绝对路径。"""
+
+LAUNCH_POLICIES: dict[str, TaskLaunchPolicy] = {
+    'auto_live': TaskLaunchPolicy(
+        mode='configure',
+        configure_component=os.path.join(_QML_DIR, 'dialogs', 'AutoLiveDialog.qml'),
+    ),
+    'main_story': TaskLaunchPolicy(
+        mode='confirm',
+        confirm_title_key='control.main_story_confirm.title',
+        confirm_content_key='control.main_story_confirm.content',
+    ),
+}
+"""需要先确认或先配置才能启动的任务；其余任务一律直接启动。"""
 
 if TYPE_CHECKING:
     from kotonebot.app.profile import ProfileStore
@@ -142,19 +160,43 @@ class IaaAppearance(AppearanceSource):
     def language(self) -> str:
         return str(self._interface().language or 'zh_CN')
 
+    def save_language(self, language: str) -> None:
+        """把界面语言写回共享设置；外壳 ``Shell.setLanguage`` 切换时调用。"""
+        shared = self._store.read_shared()
+        shared.interface.language = language
+        self._store.write_shared(shared)
+
 
 class IaaTaskSource(TaskViewSource):
     """按任务目录顺序投影 iaa 的任务。"""
+
+    def __init__(self, texts: Any = None) -> None:
+        """
+        :param texts: 文案解析器；给出时任务名按 ``task.<id>`` 键取译文，否则用目录里的字面量。
+        """
+        self._texts = texts
+
+    def _name(self, task_id: str, fallback: str) -> str:
+        """任务展示名：有解析器时走文案键，保证切语言后跟着变。"""
+        if self._texts is None:
+            return fallback
+        return self._texts.resolve(f'task.{task_id}')
 
     def tasks(self) -> tuple[TaskItem, ...]:
         """返回任务目录中的全部任务，展示名与顺序取自目录声明。"""
         from iaa.tasks.registry import TASK_CATALOG
 
-        # TODO: 自动演唱会（AutoLiveDialog）走 configure 形态，接线时在这里给它
-        # 带上 TaskLaunchPolicy(mode='configure', configure_component=...)。
+        # 以下划线开头的 id 是内部/调试任务，与 RunController.tasksStateJson 的既有
+        # 口径一致：不在主界面展示。
         return tuple(
-            TaskItem(id=spec.id, name=spec.name, description=spec.description)
+            TaskItem(
+                id=spec.id,
+                name=self._name(spec.id, spec.name),
+                description=spec.description,
+                policy=LAUNCH_POLICIES.get(spec.id, TaskLaunchPolicy()),
+            )
             for spec in TASK_CATALOG.all()
+            if not spec.id.startswith('_')
         )
 
     def set_enabled(self, task_id: str, enabled: bool) -> None:
