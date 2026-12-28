@@ -67,6 +67,11 @@ class ConfigDraft:
                 del self._dirty[key]
         self._dirty[path] = value
 
+    def apply_persisted(self, path: str, value: Any) -> None:
+        """外部已把该字段写盘：同步进 base 并清除该 path 的 dirty 覆盖，其它 dirty 不动。"""
+        _set_dict_path(self._base, path, value)
+        self._dirty.pop(path, None)
+
     def is_dirty(self) -> bool:
         """是否存在未保存编辑。"""
         return bool(self._dirty)

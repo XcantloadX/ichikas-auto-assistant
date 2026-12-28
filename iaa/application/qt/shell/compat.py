@@ -12,7 +12,7 @@ import json
 
 from PySide6.QtCore import QObject, Property, Signal, Slot
 
-from kotonebot.app.ui.qt.tabs import TabRegistry
+from kotonebot.app.ui.qt.tabs import PROFILE_TAB, TabRegistry
 
 
 class IaaShellTabManager(QObject):
@@ -63,7 +63,7 @@ class IaaShellTabManager(QObject):
         PySide 会包一层不透明 wrapper，QML 侧读不到属性也调不到方法（现象是
         ``runCtrl.running`` 变成 undefined）。绕一层拿纯 Python 对象即可。
         """
-        entry = self._tabs.entry_at(index)
+        entry = self._tabs.tab_at(index)
         if entry is None:
             return None
         session = getattr(entry, 'session', None)
@@ -118,7 +118,7 @@ class IaaShellTabManager(QObject):
         """已打开 tab 的精简列表，字段沿用 iaa 旧页面读的 ``configName``。"""
         entries = []
         for index, entry in enumerate(self._tabs.entries()):
-            if entry.kind != 'profile':
+            if entry.kind != PROFILE_TAB:
                 continue
             entries.append({'configName': entry.key, 'index': index, 'isActive': index == self._tabs.activeIndex})
         return json.dumps(entries, ensure_ascii=False)

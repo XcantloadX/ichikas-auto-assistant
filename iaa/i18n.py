@@ -11,6 +11,7 @@ import locale
 from functools import cache
 from typing import Literal
 
+from kotonebot.app.progress import ErrorRef, MessageRef
 from kotonebot.app.ui.contracts.text import TextResolver
 from kotonebot.app.ui.i18n import DEFAULTS
 
@@ -23,8 +24,47 @@ DEFAULT_LANGUAGE: GuiLanguage = 'auto'
 
 SUPPORTED_LANGUAGES: tuple[GuiLanguage, ...] = ('auto', 'zh_CN', 'en_US')
 
-RESOLVER = TextResolver(DEFAULTS, OVERLAY)
-"""外壳文案解析器：默认表 + iaa overlay，语言显式传入时不依赖内部状态。"""
+NO_IMPLICIT_LANGUAGE = ''
+"""``RESOLVER`` 的占位语言：任何显式语言都不会等于它。"""
+
+
+class ExplicitLanguageResolver(TextResolver):
+    """不带自己语言状态的解析器：不显式给 ``language`` 就拒绝解析。
+
+    界面语言由外壳 ``TextResolver`` 持有，iaa 只借用同一份翻译表；若这里也留一份
+    语言状态，两处就会各自漂移（切语言时其中一处不更新）。
+    """
+
+    def resolve(self, key: str, language: str | None = None, **params: object) -> str:
+        """解析一个键；``language`` 为必填。
+
+        :param key: 文案键。
+        :param language: 目标语言，不接受 ``None``。
+        :param params: 代入占位符的参数。
+        :returns: 解析后的文案。
+        :raises RuntimeError: 未传语言时抛出。
+        """
+        if language is None or not language:
+            raise RuntimeError(f'文案键 {key} 必须显式传入 language；RESOLVER 不持有语言状态。')
+        return super().resolve(key, language, **params)
+
+    def resolve_ref(
+        self, value: MessageRef | ErrorRef | str, language: str | None = None
+    ) -> str:
+        """渲染消息引用；``language`` 为必填。
+
+        :param value: 消息引用或纯文本。
+        :param language: 目标语言，不接受 ``None``。
+        :returns: 渲染后的文案。
+        :raises RuntimeError: 未传语言时抛出。
+        """
+        if language is None or not language:
+            raise RuntimeError('渲染消息引用必须显式传入 language；RESOLVER 不持有语言状态。')
+        return super().resolve_ref(value, language)
+
+
+RESOLVER = ExplicitLanguageResolver(DEFAULTS, OVERLAY, language=NO_IMPLICIT_LANGUAGE)
+"""外壳文案解析器：默认表 + iaa overlay，语言必须显式传入，不依赖内部状态。"""
 
 
 @cache

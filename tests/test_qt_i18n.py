@@ -5,7 +5,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from iaa.application.qt.controllers.i18n_controller import I18nController
 from iaa.application.qt.controllers.preferences_controller import PreferencesController
 from iaa.application.qt.controllers.settings_controller import SettingsController
 from iaa.config.base import IaaConfig
@@ -30,37 +29,6 @@ def make_iaa_service(shared: IaaSharedSettings | None = None) -> SimpleNamespace
 
 
 class QtI18nTests(unittest.TestCase):
-    def test_i18n_controller_translates_current_language(self) -> None:
-        controller = I18nController('zh_CN')
-
-        self.assertEqual(controller.t('nav.preferences'), '偏好')
-        self.assertEqual(controller.t('app.name'), '一歌小助手')
-        self.assertEqual(controller.t('app.name_full'), '一歌小助手 iaa')
-        self.assertEqual(controller.t('app.name_sidebar'), '一歌小助手')
-
-        controller.setLanguage('en_US')
-
-        self.assertEqual(controller.language, 'en_US')
-        self.assertEqual(controller.t('nav.preferences'), 'Preferences')
-        self.assertEqual(controller.t('app.name'), 'Ichika Auto Assistant')
-        self.assertEqual(controller.t('app.name_full'), 'Ichika Auto Assistant (iaa)')
-        self.assertEqual(controller.t('app.name_sidebar'), 'IAA')
-        self.assertEqual(controller.t('app.window_title_macos'), 'Ichika Auto Assistant (macOS)')
-        self.assertEqual(controller.t('modal.exit.title'), 'Confirm Exit')
-        self.assertEqual(controller.t('config_manager.delete_title'), 'Confirm Delete')
-        self.assertEqual(controller.t('control.export_report'), 'Export Report')
-        self.assertEqual(controller.t('task.auto_live'), 'Auto Live')
-        self.assertEqual(controller.t('task.activity_story'), 'Event Story')
-        self.assertEqual(controller.t('status.ready'), 'Ready')
-        self.assertEqual(controller.t('progress.task_started'), 'Starting')
-        self.assertEqual(controller.t('progress.returning_home'), 'Returning home')
-        self.assertEqual(controller.t('notice.save_success'), 'Saved')
-        self.assertEqual(controller.t('dialog.save_report.title'), 'Save Report')
-        self.assertEqual(controller.t('settings.group.game'), 'Game Settings')
-        self.assertEqual(controller.t('auto_live.preset.clear_10'), 'CLEARx10')
-        self.assertEqual(controller.t('auto_live.ap.maximum'), 'Maximum')
-        self.assertEqual(controller.t('auto_live.song.keep'), 'Keep current')
-
     def test_preferences_language_field_applies_on_save(self) -> None:
         """语言字段保存后应触发 languageChanged 并写盘（草稿模式）。"""
         with tempfile.TemporaryDirectory() as root:

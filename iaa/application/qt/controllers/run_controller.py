@@ -65,6 +65,10 @@ class RunController(QObject):
             return self._get_language()
         return self._iaa.config.shared.interface.language
 
+    def stop_refresh(self) -> None:
+        """停止状态刷新计时器；会话关闭时调用，避免计时器持有已释放的服务引用。"""
+        self._timer.stop()
+
     def _tr(self, key: str, **kwargs: object) -> str:
         return RESOLVER.resolve(key, language=normalize_language(self._language()), **kwargs)
 

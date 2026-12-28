@@ -63,8 +63,10 @@ class SchedulerService:
         """当前正在执行的任务 ID"""
         self.current_task_name: str | None = None
         """当前正在执行的任务名称"""
-        self._on_thread_start: 'Callable[[], None] | None' = on_thread_start
-        """线程启动时的钩子，在任何日志输出之前调用（可在此处设置 ContextVar 等线程级初始化）。"""
+        self._thread_start_hooks: list[Callable[[], None]] = (
+            [on_thread_start] if on_thread_start is not None else []
+        )
+        """线程启动钩子列表，按注册顺序调用；单个钩子异常不影响后续钩子。"""
         self._on_prepare_context: 'Callable[[], None] | None' = on_prepare_context
         """上下文准备完毕后的钩子（可在此处通过传入回调自定义 ContextVar 初始化逻辑）。"""
         self.device: Device | None = None
@@ -72,8 +74,16 @@ class SchedulerService:
         self._stop_lifecycle: 'Callable[[], None] | None' = None
         """完成后关闭模拟器的回调，仅本次由 iaa 启动时设置"""
         self._device_factory: DeviceFactory | None = DeviceFactory(iaa_service.config)
-        """设备创建入口；GUI 下由 TabManager 按 tab 注入，与 config 绑定。"""
+        """设备创建入口；GUI 下由 :meth:`set_device_factory` 按 tab 注入，与 config 绑定。"""
         self._runner = TaskRunner(lambda: self._create_device())
+
+    def set_device_factory(self, factory: DeviceFactory | None) -> None:
+        """注入设备创建入口；GUI 下按 tab 注入，与 config 绑定。"""
+        self._device_factory = factory
+
+    def add_thread_start_hook(self, hook: Callable[[], None]) -> None:
+        """追加一个调度器线程启动钩子；先注册先调用，单个钩子异常被隔离并记录。"""
+        self._thread_start_hooks.append(hook)
 
     def _require_device_factory(self) -> DeviceFactory:
         """返回当前设备工厂，未配置时 fast-fail。"""
@@ -153,7 +163,7 @@ class SchedulerService:
             return
         from iaa.notify import NotificationType, send_notification
         shared_config = self.iaa.config.shared
-        language = shared_config.interface.language
+        language = normalize_language(shared_config.interface.language or 'auto')
         if outcome.reason == 'user_request':
             status = 'interrupted'
         elif outcome.reason == 'error' and not outcome.results:
@@ -189,8 +199,11 @@ class SchedulerService:
         reporter_token: Any = None
 
         def _on_thread_start() -> None:
-            if self._on_thread_start is not None:
-                self._on_thread_start()
+            for hook in list(self._thread_start_hooks):
+                try:
+                    hook()
+                except Exception:  # noqa: BLE001
+                    logger.exception('调度器线程启动钩子失败。')
 
         def _on_context_ready() -> None:
             # 设备与 kotonebot Context 已就绪，注入 game-specific 状态。

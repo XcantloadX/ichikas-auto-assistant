@@ -25,12 +25,15 @@ from kotonebot.app.ui.qt.logging import LogRouter
 from kotonebot.app.ui.shell import QML_DIR as _SHELL_QML_DIR
 
 from iaa.application.qt.controllers.preferences_controller import PreferencesController
+from iaa.i18n import normalize_language
 from iaa.i18n_overlay import OVERLAY
 from iaa.telemetry import is_dev
 from iaa.utils import asset_path, assets_root
 
 from .adapters import IaaAppearance, IaaConfigAdapter, IaaTaskSource
+from .logging_install import ShellLogInstaller
 from .session import IaaShellSession
+from .ui import ShellUi
 
 if TYPE_CHECKING:
     from kotonebot.app.profile import ProfileStore
@@ -123,6 +126,8 @@ def build_manifest(
     store: 'ProfileStore[IaaConfig, IaaSharedSettings]',
     *,
     router: LogRouter,
+    ui: ShellUi,
+    installer: ShellLogInstaller,
     version: str = '',
     parent: object | None = None,
     extra_contexts: 'dict[str, object] | None' = None,
@@ -131,17 +136,20 @@ def build_manifest(
 
     :param store: iaa 的配置 store。
     :param router: 外壳的日志路由；会话用它把调度器线程绑定到所属 tab 的日志桥。
+    :param ui: 外壳界面出口；会话经它弹窗、取当前激活 tab 的配置。
+    :param installer: 外壳日志安装器；会话用它摘掉 iaa 自己的日志处理器。
     :param version: 应用版本号，用于关于页展示。
     :param parent: 会话控制器挂靠的父对象。
     :param extra_contexts: 额外注册给 QML 的全局对象。
     :returns: 界面清单。
     """
-    appearance = IaaAppearance(store)
+    preferences = PreferencesController(None, store)
+    appearance = IaaAppearance(store, on_language_saved=preferences.applyPersistedField)
     language = appearance.language()
     texts = TextResolver(DEFAULTS, OVERLAY, language=language)
 
     def sessions(profile_name: str) -> IaaShellSession:
-        return IaaShellSession(profile_name, store, router, parent)  # type: ignore[arg-type]
+        return IaaShellSession(profile_name, store, router, ui, installer, parent)
 
     return ShellManifest(
         app_id='iaa',
@@ -155,9 +163,10 @@ def build_manifest(
         profiles=IaaConfigAdapter(store),
         appearance=appearance,
         texts=texts,
-        tasks=IaaTaskSource(texts),
+        tasks=IaaTaskSource(texts, ui.active_config),
         pages=PAGES,
         tabs=TABS,
+        normalize_language=normalize_language,
         about_subtitle='about.tagline',
         about_image_path=asset_path(ABOUT_IMAGE_NAME),
         about_links=(
@@ -169,7 +178,7 @@ def build_manifest(
         splash_source=os.path.join(APP_QML_DIR, 'IaaSplash.qml'),
         version=version,
         languages=('zh_CN', 'en_US'),
-        preferences_controller=PreferencesController(None, store),
+        preferences_controller=preferences,
         telemetry_consent_enabled=lambda: not is_dev(),
         extra_contexts=extra_contexts if extra_contexts is not None else {},
     )

@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QPalette
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -24,7 +24,6 @@ from kotonebot.app.ui.qt.logging import LogBridge, LogRouter
 
 from iaa import app_version
 from iaa.application.qt.controllers.global_hotkey_controller import GlobalHotkeyController
-from iaa.application.qt.controllers.i18n_controller import I18nController
 from iaa.config.store import create_store
 from iaa.telemetry import is_pending, setup as setup_telemetry
 from iaa.utils import asset_path
@@ -32,6 +31,7 @@ from iaa.utils import asset_path
 from .shell.compat import IaaShellTabManager
 from .shell.logging_install import ShellLogInstaller
 from .shell.manifest import build_manifest
+from .shell.ui import ShellUi
 
 logger = logging.getLogger(__name__)
 
@@ -154,16 +154,19 @@ def main() -> None:
     startup_bridge = LogBridge()
     """启动期日志的落点：第一个 tab 激活前，``default_bridge`` 指向它。"""
     router.default_bridge = startup_bridge
+    ui = ShellUi()
+    """会话与适配器读取外壳控制器（Modal / Notice / 当前配置）的出口。"""
 
-    manifest = build_manifest(store, router=router, version=app_version())
-    shell = Shell(manifest)
-    # 外壳自建的 router 换成上面装好钩子的那个，保证只有一条日志通路。
-    shell.log_router = router
+    manifest = build_manifest(
+        store, router=router, ui=ui, installer=installer, version=app_version()
+    )
+    shell = Shell(manifest, router)
+    # 会话与适配器只能拿到清单，外壳控制器在这里回填给它们。
+    ui.bind(shell)
     # 任务名走文案键，切语言后让任务页重新取一次。
     shell.languageChanged.connect(shell.tasks.refresh)
     _show_migration_modal(shell)
 
-    i18n = I18nController(shared.interface.language, resolver=shell.texts, bridge=shell.text, store=store)
     tabs_bridge = IaaShellTabManager(shell.tabs)
     # 外壳自己也把 TabRegistry 以 ``TabManager`` 名字注入 QML；iaa 的垫片改用
     # ``IaaTabManager`` 这个名字，避免与外壳的同名对象互相遮蔽。
@@ -171,7 +174,6 @@ def main() -> None:
 
     prefs = manifest.preferences_controller
     hotkeys = GlobalHotkeyController(tabs_bridge, prefs, shell)  # type: ignore[arg-type]
-    prefs.languageChanged.connect(i18n.setLanguage)  # type: ignore[attr-defined]
     prefs.configChanged.connect(lambda: _on_config_changed(app, store, shell))  # type: ignore[attr-defined]
 
     def _flush_startup_logs() -> None:
@@ -185,8 +187,19 @@ def main() -> None:
 
     shell.tabs.tabsChanged.connect(_flush_startup_logs)
 
-    shell.add_boot_stage(BootStage(key='正在启动…', run=lambda: _restore_tabs(store, shell.tabs)))
-    shell.tabs.tabsChanged.connect(lambda: _save_tabs(store, shell.tabs))
+    shell.add_boot_stage(
+        BootStage(
+            key='restoreTabs',
+            title_key='boot.restoring',
+            run=lambda: _restore_tabs(store, shell.tabs),
+        )
+    )
+    save_timer = QTimer(shell)
+    """tab 列表防抖：连续开/关 tab 只写一次共享偏好。"""
+    save_timer.setSingleShot(True)
+    save_timer.setInterval(400)
+    save_timer.timeout.connect(lambda: _save_tabs(store, shell.tabs))
+    shell.tabs.tabsChanged.connect(lambda: save_timer.start())
     telemetry_ready = {'done': False}
 
     def _on_shell_changed() -> None:
@@ -203,6 +216,9 @@ def main() -> None:
     try:
         exit_code = shell.run()
     finally:
+        if save_timer.isActive():
+            save_timer.stop()
+            _save_tabs(store, shell.tabs)
         hotkeys.shutdown()
         installer.uninstall()
     raise SystemExit(exit_code)

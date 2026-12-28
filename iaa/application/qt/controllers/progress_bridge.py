@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Property, Signal
 from kotonebot.app.progress import ErrorRef, MessageRef
 
 from iaa.context import hub as progress_hub
+from iaa.i18n import normalize_language
 from iaa.progress import ProgressHub, TaskProgressEvent, resolve_ref
 
 from ..models import ProgressState, progress_event_to_state
@@ -40,7 +41,7 @@ class ProgressBridge(QObject):
         self.changed.emit()
 
     def _resolve(self, value: 'list[MessageRef] | MessageRef | ErrorRef | str') -> str:
-        lang = self._get_language()
+        lang = normalize_language(self._get_language())
         if isinstance(value, list):
             return ' > '.join(
                 rendered for ref in value

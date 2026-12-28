@@ -6,6 +6,7 @@ store，从而保证磁盘格式这一不变式仍由 iaa 掌握。
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -16,7 +17,12 @@ from kotonebot.app.ui import (
     TaskItem,
     TaskLaunchPolicy,
     TaskViewSource,
+    TextResolver,
 )
+
+from iaa.i18n import normalize_language
+
+logger = logging.getLogger(__name__)
 
 _QML_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'qml')
 """iaa 自有 QML 目录：任务配置界面需要给它一个绝对路径。"""
@@ -35,8 +41,10 @@ LAUNCH_POLICIES: dict[str, TaskLaunchPolicy] = {
 """需要先确认或先配置才能启动的任务；其余任务一律直接启动。"""
 
 if TYPE_CHECKING:
+    from kotonebot.app import TaskSpec
     from kotonebot.app.profile import ProfileStore
 
+    from iaa.application.service.config_service import ConfigService
     from iaa.application.service.scheduler import SchedulerService
     from iaa.config.base import IaaConfig
     from iaa.config.shared import IaaSharedSettings
@@ -137,18 +145,22 @@ class IaaConfigAdapter(ConfigAdapter):
 class IaaAppearance(AppearanceSource):
     """从共享偏好读外观。"""
 
-    def __init__(self, store: 'ProfileStore[IaaConfig, IaaSharedSettings]') -> None:
+    def __init__(
+        self,
+        store: 'ProfileStore[IaaConfig, IaaSharedSettings]',
+        on_language_saved: Callable[[str, str], None] | None = None,
+    ) -> None:
         """
         :param store: iaa 的配置 store。
+        :param on_language_saved: 语言落盘后的回调，参数为字段 dot path 与原值；失败仅告警。
         """
         self._store = store
+        self._on_language_saved = on_language_saved
 
     def _interface(self) -> Any:
         return self._store.read_shared().interface
 
     def window_style(self) -> str:
-        # TODO: 入口目前还有一段按 Windows 版本兜底的窗口样式逻辑，
-        # 接线时把它挪到这里，让外壳与入口读到同一个值。
         return str(self._interface().window_style or '')
 
     def color_scheme(self) -> str:
@@ -158,33 +170,59 @@ class IaaAppearance(AppearanceSource):
         return self._interface().theme_color
 
     def language(self) -> str:
-        return str(self._interface().language or 'zh_CN')
+        return normalize_language(str(self._interface().language or 'zh_CN'))
 
     def save_language(self, language: str) -> None:
         """把界面语言写回共享设置；外壳 ``Shell.setLanguage`` 切换时调用。"""
         shared = self._store.read_shared()
         shared.interface.language = language
         self._store.write_shared(shared)
+        if self._on_language_saved is not None:
+            try:
+                self._on_language_saved('interface.language', language)
+            except Exception:  # noqa: BLE001
+                logger.warning('通知偏好草稿同步语言失败。', exc_info=True)
 
 
 class IaaTaskSource(TaskViewSource):
     """按任务目录顺序投影 iaa 的任务。"""
 
-    def __init__(self, texts: Any = None) -> None:
+    def __init__(
+        self,
+        texts: TextResolver | None = None,
+        config: Callable[[], ConfigService | None] | None = None,
+    ) -> None:
         """
         :param texts: 文案解析器；给出时任务名按 ``task.<id>`` 键取译文，否则用目录里的字面量。
+        :param config: 返回当前激活档案配置服务的取值函数；未打开 profile tab 时返回 None。
         """
         self._texts = texts
+        self._config = config
 
     def _name(self, task_id: str, fallback: str) -> str:
-        """任务展示名：有解析器时走文案键，保证切语言后跟着变。"""
+        """任务展示名：有解析器时走文案键，缺键时退回目录里的字面量。"""
         if self._texts is None:
             return fallback
-        return self._texts.resolve(f'task.{task_id}')
+        key = f'task.{task_id}'
+        text = self._texts.resolve(key)
+        return fallback if text == key else text
+
+    def _service(self) -> 'ConfigService | None':
+        """当前激活档案的配置服务；未打开 profile tab 或会话未启动时为 None。"""
+        return self._config() if self._config is not None else None
+
+    def _enabled(self, spec: 'TaskSpec', conf: 'IaaConfig | None') -> bool | None:
+        """启用状态；任务不可开关或取不到档案配置时为 None。"""
+        if spec.enabled is None or conf is None:
+            return None
+        return bool(spec.enabled(conf))
 
     def tasks(self) -> tuple[TaskItem, ...]:
         """返回任务目录中的全部任务，展示名与顺序取自目录声明。"""
         from iaa.tasks.registry import TASK_CATALOG
+
+        service = self._service()
+        conf = service.conf if service is not None else None
 
         # 以下划线开头的 id 是内部/调试任务，与 RunController.tasksStateJson 的既有
         # 口径一致：不在主界面展示。
@@ -194,15 +232,19 @@ class IaaTaskSource(TaskViewSource):
                 name=self._name(spec.id, spec.name),
                 description=spec.description,
                 policy=LAUNCH_POLICIES.get(spec.id, TaskLaunchPolicy()),
+                enabled=self._enabled(spec, conf),
             )
             for spec in TASK_CATALOG.all()
             if not spec.id.startswith('_')
         )
 
     def set_enabled(self, task_id: str, enabled: bool) -> None:
-        """写入任务的启用状态。
-
-        任务页目前不提供开关（``enabled`` 恒为 None），这里保留接口以便后续接上
-        设置页的启用状态。
-        """
-        raise ValueError(f"任务 '{task_id}' 没有启用开关。")
+        """写入常规任务的启用状态；没有档案配置或任务不可开关时抛 ValueError。"""
+        service = self._service()
+        if service is None:
+            raise ValueError(f"任务 '{task_id}' 的启用状态需要先打开配置档案。")
+        task_conf = getattr(service.conf.tasks, task_id, None)
+        if task_conf is None or not hasattr(task_conf, 'enabled'):
+            raise ValueError(f"任务 '{task_id}' 没有启用开关。")
+        task_conf.enabled = enabled
+        service.save()

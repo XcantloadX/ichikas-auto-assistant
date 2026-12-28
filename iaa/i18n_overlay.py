@@ -14,6 +14,7 @@ ZH_CN: dict[str, str] = {
     'app.name_sidebar': '一歌小助手',
     'app.window_title_macos': '一歌小助手 (macOS)',
     'app.window_title_linux': '一歌小助手 (Linux)',
+    'boot.restoring': '正在恢复上次打开的页面…',
     'nav.control': '控制',
     'nav.config': '配置',
     'nav.preferences': '偏好',
@@ -75,6 +76,8 @@ ZH_CN: dict[str, str] = {
     'modal.config_reset.content': '配置 <b>{name}</b> 中以下字段校验失败：<br>{fields}<br><br>错误详情：<br>{details}<br><br>是否将这些字段重置为默认值？',
     'modal.config_reset.no_reset': '不重置',
     'modal.config_reset.reset': '重置',
+    'modal.script_error.title': '脚本运行错误',
+    'notice.config_reset_failed': '重置失败字段后配置仍未通过校验，请手动检查配置。',
     'guard.close_window': '关闭窗口',
     'guard.switch_page': '切换页面',
     'guard.switch_config': '切换配置',
@@ -423,7 +426,7 @@ ZH_CN: dict[str, str] = {
     'error.device.not_initialized': '上下文准备后设备未初始化',
     'error.task.unknown_manual': '未知的手动任务: {task_id}',
 }
-"""中文文案，共 411 条。"""
+"""中文文案，共 416 条。"""
 
 EN_US: dict[str, str] = {
     'app.name': 'Ichika Auto Assistant',
@@ -431,6 +434,7 @@ EN_US: dict[str, str] = {
     'app.name_sidebar': 'IAA',
     'app.window_title_macos': 'Ichika Auto Assistant (macOS)',
     'app.window_title_linux': 'Ichika Auto Assistant (Linux)',
+    'boot.restoring': 'Restoring previously opened pages…',
     'nav.control': 'Control',
     'nav.config': 'Configuration',
     'nav.preferences': 'Preferences',
@@ -492,6 +496,8 @@ EN_US: dict[str, str] = {
     'modal.config_reset.content': 'The following fields in config <b>{name}</b> failed validation:<br>{fields}<br><br>Error details:<br>{details}<br><br>Reset these fields to their default values?',
     'modal.config_reset.no_reset': "Don't Reset",
     'modal.config_reset.reset': 'Reset',
+    'modal.script_error.title': 'Script error',
+    'notice.config_reset_failed': 'The config still fails validation after resetting the fields. Please check it manually.',
     'guard.close_window': 'closing the window',
     'guard.switch_page': 'switching pages',
     'guard.switch_config': 'switching config',
@@ -840,7 +846,7 @@ EN_US: dict[str, str] = {
     'error.device.not_initialized': 'Device not initialized after context preparation',
     'error.task.unknown_manual': 'Unknown manual task: {task_id}',
 }
-"""英文文案，共 411 条覆盖中文默认表。"""
+"""英文文案，共 416 条覆盖中文默认表。"""
 
 OVERLAY: dict[str, dict[str, str]] = {'zh_CN': ZH_CN, 'en_US': EN_US}
 """语言到覆盖表的映射，可直接作为 ``TextResolver`` 的 ``overlay`` 参数。"""
