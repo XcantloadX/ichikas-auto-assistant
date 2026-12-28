@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 from typing import TYPE_CHECKING, Callable, Mapping
 
@@ -222,6 +223,12 @@ class IaaShellSession:
         self._log_bridge = None
         self._controllers.clear()
         self._installer.drop_contextvar_handlers()
+        if getattr(self._ui, 'suppress_validation_modal', False):
+            # 重置后重开仍校验失败：只由调用方给轻提示，不再叠一层模态框。
+            logger.warning(
+                '配置校验失败（重开流程中抑制弹窗）：%s', ', '.join(exc.invalid_fields)
+            )
+            return
         self._dispatch_to_gui(lambda: self._show_validation_modal(exc))
 
     def _dispatch_to_gui(self, task: Callable[[], None]) -> None:
@@ -248,11 +255,13 @@ class IaaShellSession:
             return
 
         title = self._ui.resolve('modal.config_reset.title')
+        # 弹窗正文是 richText：转义 HTML 并把换行转成 <br>，避免详情被挤成一行或误解析。
+        details_html = html.escape(exc.error_details).replace('\n', '<br>')
         content = self._ui.resolve(
             'modal.config_reset.content',
-            name=self._profile_name,
-            fields=', '.join(exc.invalid_fields),
-            details=exc.error_details,
+            name=html.escape(self._profile_name),
+            fields=html.escape(', '.join(exc.invalid_fields)),
+            details=details_html,
         )
         buttons = [
             {'text': self._ui.resolve('modal.config_reset.reset'), 'value': 'reset'},
@@ -289,7 +298,17 @@ class IaaShellSession:
         if tabs is None:
             logger.warning('外壳未绑定，无法重新打开 tab：%s', self._profile_name)
             return
-        if tabs.open(self._profile_name) < 0:
+        # 重开仍失败时由本流程给轻提示，抑制新会话再弹一次校验失败模态框。
+        previous = getattr(self._ui, 'suppress_validation_modal', False)
+        self._ui.suppress_validation_modal = True
+        try:
+            opened = tabs.open(self._profile_name)
+        except Exception:  # noqa: BLE001
+            logger.exception('重新打开 tab 失败：%s', self._profile_name)
+            opened = -1
+        finally:
+            self._ui.suppress_validation_modal = previous
+        if opened < 0:
             self._report_reset_failed()
 
     def _report_reset_failed(self) -> None:
@@ -302,7 +321,16 @@ class IaaShellSession:
             logger.warning(text)
 
     def _language(self) -> str:
-        """界面语言，供进度与设置控制器渲染文案。"""
+        """界面语言，供进度与设置控制器渲染文案。
+
+        优先取外壳解析器已归一的当前语言（``Shell.setLanguage`` 在发信号前就会更新
+        它）；未绑定外壳时再退回共享配置。
+        """
+        texts = self._ui.texts
+        if texts is not None:
+            language = getattr(texts, 'language', '')
+            if language:
+                return str(language)
         try:
             return str(self._store.read_shared().interface.language or 'zh_CN')
         except Exception:  # noqa: BLE001

@@ -191,13 +191,16 @@ class IaaTaskSource(TaskViewSource):
         self,
         texts: TextResolver | None = None,
         config: Callable[[], ConfigService | None] | None = None,
+        on_enabled_saved: Callable[[str, bool], None] | None = None,
     ) -> None:
         """
         :param texts: 文案解析器；给出时任务名按 ``task.<id>`` 键取译文，否则用目录里的字面量。
         :param config: 返回当前激活档案配置服务的取值函数；未打开 profile tab 时返回 None。
+        :param on_enabled_saved: 启用状态写盘后的回调，供设置页草稿同步该字段。
         """
         self._texts = texts
         self._config = config
+        self._on_enabled_saved = on_enabled_saved
 
     def _name(self, task_id: str, fallback: str) -> str:
         """任务展示名：有解析器时走文案键，缺键时退回目录里的字面量。"""
@@ -248,3 +251,8 @@ class IaaTaskSource(TaskViewSource):
             raise ValueError(f"任务 '{task_id}' 没有启用开关。")
         task_conf.enabled = enabled
         service.save()
+        if self._on_enabled_saved is not None:
+            try:
+                self._on_enabled_saved(task_id, enabled)
+            except Exception:  # noqa: BLE001
+                logger.warning('通知设置草稿同步任务启用状态失败。', exc_info=True)

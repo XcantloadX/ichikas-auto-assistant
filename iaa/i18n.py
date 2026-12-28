@@ -54,10 +54,12 @@ class ExplicitLanguageResolver(TextResolver):
         """渲染消息引用；``language`` 为必填。
 
         :param value: 消息引用或纯文本。
-        :param language: 目标语言，不接受 ``None``。
+        :param language: 目标语言，不接受 ``None``；纯文本无需语言，直接返回。
         :returns: 渲染后的文案。
         :raises RuntimeError: 未传语言时抛出。
         """
+        if isinstance(value, str):
+            return value
         if language is None or not language:
             raise RuntimeError('渲染消息引用必须显式传入 language；RESOLVER 不持有语言状态。')
         return super().resolve_ref(value, language)

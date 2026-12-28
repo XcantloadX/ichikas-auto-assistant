@@ -113,6 +113,13 @@ class SettingsController(QObject):
         self.configChanged.emit()
         self.dirtyChanged.emit(self._draft.is_dirty())
 
+    @Slot(str, 'QVariant')
+    def applyPersistedField(self, path: str, value) -> None:
+        """外部已落盘的字段同步进草稿，不写盘；保留其它未保存编辑。"""
+        self._draft.apply_persisted(path, _normalize_qt_value(value))
+        self.configChanged.emit()
+        self.dirtyChanged.emit(self._draft.is_dirty())
+
     @Slot(result=bool)
     def isDirty(self) -> bool:
         return self._draft.is_dirty()

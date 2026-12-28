@@ -22,6 +22,8 @@ class ShellUi:
 
     def __init__(self) -> None:
         self._shell: 'Shell | None' = None
+        self.suppress_validation_modal = False
+        """重置后重新打开 tab 期间置 True，避免再次弹出校验失败模态框。"""
 
     def bind(self, shell: 'Shell') -> None:
         """绑定外壳。
@@ -84,3 +86,17 @@ class ShellUi:
         if bundle is None:
             return None
         return getattr(bundle, 'config', None)
+
+    def active_controller(self, key: str) -> Any:
+        """当前激活会话注册的控制器；当前不是 profile tab 或没有该控制器时为 None。
+
+        :param key: 控制器键（如 ``settings``）。
+        :returns: 控制器对象或 None。
+        """
+        session = self.active_session()
+        if session is None:
+            return None
+        controllers = getattr(session, 'controllers', None)
+        if not callable(controllers):
+            return None
+        return controllers().get(key)

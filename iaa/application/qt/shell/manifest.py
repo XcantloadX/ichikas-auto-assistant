@@ -151,6 +151,13 @@ def build_manifest(
     def sessions(profile_name: str) -> IaaShellSession:
         return IaaShellSession(profile_name, store, router, ui, installer, parent)
 
+    def sync_task_enabled(task_id: str, enabled: bool) -> None:
+        """任务开关写盘后同步当前设置页草稿，避免之后保存设置覆盖掉开关状态。"""
+        settings = ui.active_controller('settings')
+        apply = getattr(settings, 'applyPersistedField', None)
+        if callable(apply):
+            apply(f'tasks.{task_id}.enabled', enabled)
+
     return ShellManifest(
         app_id='iaa',
         app_name_key='app.name',
@@ -163,7 +170,7 @@ def build_manifest(
         profiles=IaaConfigAdapter(store),
         appearance=appearance,
         texts=texts,
-        tasks=IaaTaskSource(texts, ui.active_config),
+        tasks=IaaTaskSource(texts, ui.active_config, on_enabled_saved=sync_task_enabled),
         pages=PAGES,
         tabs=TABS,
         normalize_language=normalize_language,

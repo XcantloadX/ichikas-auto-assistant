@@ -165,6 +165,8 @@ def main() -> None:
     ui.bind(shell)
     # 任务名走文案键，切语言后让任务页重新取一次。
     shell.languageChanged.connect(shell.tasks.refresh)
+    # 任务启用状态取自当前激活档案；切换/关闭 tab 后让任务页重新取一次。
+    shell.tabs.activeTabChanged.connect(shell.tasks.refresh)
     _show_migration_modal(shell)
 
     tabs_bridge = IaaShellTabManager(shell.tabs)
@@ -175,6 +177,9 @@ def main() -> None:
     prefs = manifest.preferences_controller
     hotkeys = GlobalHotkeyController(tabs_bridge, prefs, shell)  # type: ignore[arg-type]
     prefs.configChanged.connect(lambda: _on_config_changed(app, store, shell))  # type: ignore[attr-defined]
+    # 偏好草稿保存后若语言有变，同步到外壳（QML 选择语言走 Shell.setLanguage，
+    # 程序化写草稿再 save 的路径需要这条接线）。
+    prefs.languageChanged.connect(shell.setLanguage)  # type: ignore[attr-defined]
 
     def _flush_startup_logs() -> None:
         """把启动期缓冲的日志补进第一个接管 default_bridge 的 tab（只补一次）。"""
