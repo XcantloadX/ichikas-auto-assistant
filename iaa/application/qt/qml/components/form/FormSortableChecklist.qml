@@ -68,8 +68,11 @@ ColumnLayout {
         return out
     }
 
+    // 注意：从 C++ QVariantMap 读出的列表在 QML 里是 QVariantList 序列对象，
+    // 并非 JS Array（Array.isArray 返回 false），因此这里按“类数组”判断。
     function _toArray(value) {
-        if (!Array.isArray(value)) return []
+        if (value === null || value === undefined || typeof value === "string") return []
+        if (typeof value.length !== "number") return []
         let out = []
         for (let i = 0; i < value.length; ++i) {
             let v = value[i]

@@ -97,7 +97,10 @@ ColumnLayout {
 
     function _selectedValue() {
         let v = root._val
-        if (Array.isArray(v) && v.length > 0) {
+        // 注意：从 C++ QVariantMap 读出的列表是 QVariantList 序列对象，不是 JS Array
+        //（Array.isArray 为 false），这里按“类数组”判断。
+        if (v !== null && v !== undefined && typeof v !== "string"
+                && typeof v.length === "number" && v.length > 0) {
             return v[0]
         }
         return v
