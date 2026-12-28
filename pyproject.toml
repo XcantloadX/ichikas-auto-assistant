@@ -56,6 +56,15 @@ path = "hatch_build.py"
 kotonebot = { path = "vendor/kotonebot", editable = true }
 
 [tool.uv]
+# hatch_meta.py 动态合并 vendor/kotonebot 与 requirements-own.txt 生成依赖。
+# uv 缓存构建元数据时只跟踪 pyproject.toml，需要显式声明动态输入，
+# 否则改 requirements-own.txt 后 uv lock/sync 不会重新解析。
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "requirements-own.txt" },
+    { file = "vendor/kotonebot/pyproject.toml" },
+    { git = true },
+]
 required-environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'darwin' and platform_machine == 'x86_64'",
