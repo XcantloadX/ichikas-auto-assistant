@@ -55,7 +55,9 @@ class ScrcpyIntegrationTests(unittest.TestCase):
     def test_scheduler_builds_scrcpy_device_for_custom_emulator(self):
         conf = _conf()
 
-        iaa_service = SimpleNamespace(config=SimpleNamespace(conf=conf))
+        iaa_service = SimpleNamespace(
+            config=SimpleNamespace(conf=conf, snapshot=lambda: conf),
+        )
         scheduler = SchedulerService(iaa_service)
 
         fake_device = MagicMock()
@@ -111,7 +113,9 @@ class ScrcpyIntegrationTests(unittest.TestCase):
                 'tasks': {},
             }
         )
-        iaa_service = SimpleNamespace(config=SimpleNamespace(conf=conf))
+        iaa_service = SimpleNamespace(
+            config=SimpleNamespace(conf=conf, snapshot=lambda: conf),
+        )
         scheduler = SchedulerService(iaa_service)
         fake_device = MagicMock()
 

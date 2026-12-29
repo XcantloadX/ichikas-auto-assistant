@@ -121,6 +121,15 @@ class ConfigService:
         self._store.write(self._config_name, self.conf)
         self._store.write_shared(self.shared)
 
+    def snapshot(self) -> IaaConfig:
+        """固化当前配置为线程私有快照。
+
+        运行链路（任务解析、hooks、ContextVar 注入）应使用快照，保证
+        一次运行期间配置不漂移，且不依赖"save 整体替换 conf"这一隐式
+        约定。
+        """
+        return self.conf.model_copy(deep=True)
+
     def switch_config(self, name: str) -> None:
         """切换到指定档案。
 

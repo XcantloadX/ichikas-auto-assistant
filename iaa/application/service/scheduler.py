@@ -1,5 +1,7 @@
 """iaa 运行编排：把设备、进度与横切服务映射为 runner 钩子。"""
 
+from __future__ import annotations
+
 import logging
 import threading
 import uuid
@@ -30,6 +32,8 @@ from iaa.i18n import RESOLVER, normalize_language
 from iaa.progress import MessageRef, TaskReporter
 
 if TYPE_CHECKING:
+    from iaa.config.base import IaaConfig
+
     from .iaa_service import IaaService
 
 logger = logging.getLogger(__name__)
@@ -191,9 +195,11 @@ class SchedulerService:
             type=type_map.get(status, 'info'),
         )
 
-    def _make_hooks(self, tasks: tuple[TaskSpec, ...], run_id: str) -> RunHooks:
-        """把设备之外的横切关注点映射为只读观察者。"""
-        config = self.iaa.config.conf
+    def _make_hooks(self, tasks: tuple[TaskSpec, ...], run_id: str, config: IaaConfig) -> RunHooks:
+        """把设备之外的横切关注点映射为只读观察者。
+
+        :param config: 本次运行的配置快照，运行期间不随 UI 修改变化。
+        """
         completed = 0
         reporter: TaskReporter | None = None
         reporter_token: Any = None
@@ -326,18 +332,24 @@ class SchedulerService:
         *,
         thread_name: str,
         run_in_thread: bool = True,
+        config: IaaConfig | None = None,
     ) -> None:
-        """按 runner 语义执行一次运行。"""
+        """按 runner 语义执行一次运行。
+
+        :param config: 本次运行的配置快照；为 None 时从当前 live 配置固化。
+            运行全程使用该快照，不受运行期间 UI 修改影响。
+        """
         if self.running or self.is_starting:
             logger.warning('Scheduler already running, skip start.')
             return
         self.is_starting = True
-        config = self.iaa.config.conf
+        if config is None:
+            config = self.iaa.config.snapshot()
         request = RunRequest(
             tasks=tasks,
             error_policy='continue' if config.scheduler.continue_on_error else 'stop',
             target_screenshot_interval=config.device.target_screenshot_interval,
-            hooks=self._make_hooks(tasks, uuid.uuid4().hex),
+            hooks=self._make_hooks(tasks, uuid.uuid4().hex, config),
         )
         if not run_in_thread:
             self._runner.run(request)
@@ -349,11 +361,17 @@ class SchedulerService:
         self._thread = handle.thread
 
     def start_regular(self, run_in_thread: bool = True) -> None:
-        """启动常规任务调度。"""
+        """启动常规任务调度。
+
+        先固化配置快照，再用快照解析任务列表，保证任务解析与任务执行
+        使用同一份配置。
+        """
+        config = self.iaa.config.snapshot()
         self._start_tasks(
-            self._get_enabled_tasks(),
+            TASK_CATALOG.resolve(config),
             thread_name='IAA-Scheduler',
             run_in_thread=run_in_thread,
+            config=config,
         )
 
     def stop(self, block: bool = False) -> None:
