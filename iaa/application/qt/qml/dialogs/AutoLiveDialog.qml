@@ -252,7 +252,13 @@ Dialog {
                 onClicked: {
                     try {
                         root.activeRunCtrl.runAutoLive(JSON.stringify(root.formData))
-                        root.accept()
+                        // 外壳任务页会监听 accepted 并再调一次 Tasks.commitConfigure() -> start_task('auto_live')
+                        // （不带 plan 参数）；既然此处已带 plan 直接启动，taskId 非空时只 close 不 accept。
+                        if (root.taskId) {
+                            root.close()
+                        } else {
+                            root.accept()
+                        }
                     } catch (error) {
                         Notice.show("error", String(error))
                     }

@@ -195,7 +195,7 @@ PageContainer {
                                     enabled: !root.ctrl_busy
                                     onClicked: {
                                         if (modelData.id === "auto_live") {
-                                            root.autoLiveDialog.open()
+                                            autoLiveDialog.open()
                                         } else if (modelData.id === "main_story") {
                                             mainStoryDialog.open()
                                         } else if (root.runCtrl) {
