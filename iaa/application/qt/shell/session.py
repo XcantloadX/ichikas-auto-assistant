@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication
 
 from kotonebot.app.ui import RunControl
 from kotonebot.app.ui.qt.logging import LogBridge, LogRouter
+from kotonebot.app.ui.qt.modal import ModalButton
 
 from iaa.application.qt.controllers.progress_bridge import ProgressBridge
 from iaa.application.service.tab_session import TabSession
@@ -264,16 +265,16 @@ class IaaShellSession:
             details=details_html,
         )
         buttons = [
-            {'text': self._ui.resolve('modal.config_reset.reset'), 'value': 'reset'},
-            {'text': self._ui.resolve('modal.config_reset.no_reset'), 'value': 'no_reset'},
+            ModalButton(self._ui.resolve('modal.config_reset.reset'), 'reset', highlighted=True),
+            ModalButton(self._ui.resolve('modal.config_reset.no_reset'), 'no_reset'),
         ]
         modal.show(
             title,
             content,
-            buttons,
+            buttons=buttons,
             dismiss_value='no_reset',
             callback=lambda value: self._on_reset_decision(value, exc),
-            text_format='richText',
+            rich_text=True,
         )
 
     def _on_reset_decision(self, value: str, exc: ProfileValidationError) -> None:
@@ -372,9 +373,9 @@ class IaaShellSession:
         modal.show(
             self._ui.resolve('modal.script_error.title'),
             message,
-            [{'text': self._ui.resolve('common.ok'), 'value': 'ok'}],
+            buttons=[ModalButton(self._ui.resolve('common.ok'), 'ok', highlighted=True)],
             dismiss_value='ok',
-            text_format='plainText',
+            rich_text=False,
         )
 
     def shutdown(self) -> None:

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QApplication
 from kotonebot.app.profile import get_deferred_messages
 from kotonebot.app.ui import BootStage, Shell
 from kotonebot.app.ui.qt.logging import LogBridge, LogRouter
+from kotonebot.app.ui.qt.modal import ModalButton
 
 from iaa import app_version
 from iaa.application.qt.controllers.global_hotkey_controller import GlobalHotkeyController
@@ -248,8 +249,8 @@ def _show_migration_modal(shell: Shell) -> None:
     shell.modal.show(
         shell.texts.resolve('modal.migration.title'),
         ''.join(html),
-        [{'text': shell.texts.resolve('common.ok'), 'value': 'ok'}],
-        text_format='richText',
+        buttons=[ModalButton(shell.texts.resolve('common.ok'), 'ok', highlighted=True)],
+        rich_text=True,
         width=520,
     )
 
